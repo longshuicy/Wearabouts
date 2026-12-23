@@ -1,0 +1,202 @@
+// What the user decides. Saved to the backend (PUT /api/planner) so every device sees the same
+// plan, and kept in this browser's localStorage under "wearabouts:state" as an offline copy.
+import { createContext, useContext, useEffect, useMemo, useReducer, useRef, type ReactNode } from "react";
+import type { RemotePlanner } from "../data/WardrobeProvider";
+import type { AppConfig } from "../data/types";
+import { apiUrl } from "../lib/api";
+import { readJson, writeJson } from "../lib/storage";
+import { isWeekend, type Weekday } from "../lib/dates";
+import type { Units } from "../lib/units";
+
+const KEY = "wearabouts:state";
+
+export interface UserState {
+  version: 2;
+  /** date → outfit the user locked; the planner won't move it */
+  locks: Record<string, string>;
+  /** date → outfit the user picked (swap, day view, "add to day") but didn't lock */
+  picks: Record<string, string>;
+  /** weekday → occasion id; null = use config default */
+  routine: Partial<Record<Weekday, string>> | null;
+  /** one-off occasion for a date */
+  special: Record<string, string>;
+  favourites: string[];
+  /** varies the plan of weeks that were never shuffled */
+  seed: number;
+  /** Monday → a number that Shuffle bumps, so shuffling one week leaves the other alone */
+  seeds: Record<string, number>;
+  /** null = config preference */
+  units: Units | null;
+  /** plan Saturday and Sunday too; off = weekdays only */
+  weekend: boolean;
+}
+
+const EMPTY: UserState = { version: 2, locks: {}, picks: {}, routine: null, special: {}, favourites: [], seed: 0, seeds: {}, units: null, weekend: false };
+
+type Action =
+  | { type: "pick"; date: string; outfit: string }
+  | { type: "lock"; date: string; outfit: string }
+  | { type: "unlock"; date: string }
+  | { type: "shuffle"; week: string; dates: string[] }
+  | { type: "setRoutine"; routine: Partial<Record<Weekday, string>> }
+  | { type: "special"; date: string; occasion: string | null }
+  | { type: "favourite"; outfit: string }
+  | { type: "units"; units: Units }
+  | { type: "weekend"; on: boolean }
+  | { type: "hydrate"; state: UserState };
+
+const without = <T,>(rec: Record<string, T>, key: string) => {
+  const next = { ...rec };
+  delete next[key];
+  return next;
+};
+
+/** Choosing something for a Saturday or Sunday brings the weekend into the plan, so it isn't hidden. */
+const withDay = (s: UserState, date: string) => s.weekend || isWeekend(date);
+
+function reducer(s: UserState, a: Action): UserState {
+  switch (a.type) {
+    case "pick":
+      return { ...s, picks: { ...s.picks, [a.date]: a.outfit }, locks: without(s.locks, a.date), weekend: withDay(s, a.date) };
+    case "lock":
+      return { ...s, locks: { ...s.locks, [a.date]: a.outfit }, picks: without(s.picks, a.date), weekend: withDay(s, a.date) };
+    case "unlock":
+      return { ...s, locks: without(s.locks, a.date) };
+    case "shuffle": {
+      const picks = { ...s.picks };
+      a.dates.forEach((d) => delete picks[d]);
+      return { ...s, picks, seeds: { ...s.seeds, [a.week]: (s.seeds[a.week] ?? s.seed) + 1 } };
+    }
+    case "setRoutine":
+      return { ...s, routine: a.routine };
+    case "special": {
+      // A new occasion invalidates whatever was chosen for the old one.
+      const special = a.occasion ? { ...s.special, [a.date]: a.occasion } : without(s.special, a.date);
+      return {
+        ...s, special, picks: without(s.picks, a.date), locks: without(s.locks, a.date),
+        weekend: a.occasion ? withDay(s, a.date) : s.weekend,
+      };
+    }
+    case "favourite":
+      return {
+        ...s,
+        favourites: s.favourites.includes(a.outfit) ? s.favourites.filter((f) => f !== a.outfit) : [...s.favourites, a.outfit],
+      };
+    case "units":
+      return { ...s, units: a.units };
+    case "weekend":
+      return { ...s, weekend: a.on };
+    case "hydrate":
+      return a.state;
+  }
+}
+
+/** A saved state from storage or the backend, or null if it isn't one we understand. */
+function normalize(saved: unknown): UserState | null {
+  const s = saved as Partial<UserState> | null;
+  return s && typeof s === "object" && s.version === 2 ? { ...EMPTY, ...s } : null;
+}
+
+function load(): UserState {
+  return normalize(readJson<UserState>(KEY)) ?? EMPTY;
+}
+
+const SAVE_DELAY_MS = 500;
+
+/**
+ * Keeps the backend's copy in step with `state`.
+ * - Once the backend's state arrives it wins; if the backend has none yet, this browser's
+ *   state is uploaded (the one-time move from localStorage).
+ * - Changes are saved after a short pause, with the revision they were based on. If another
+ *   device saved in between (409), that newer state is adopted.
+ * - If the backend can't be reached, the app keeps working from localStorage and saves again
+ *   on the next change.
+ */
+function usePlannerSync(state: UserState, dispatch: (a: Action) => void, remote: RemotePlanner | null | undefined) {
+  const revision = useRef(0);
+  const synced = useRef<string | null>(null); // JSON of the state the backend has
+  const ready = useRef(false);
+
+  useEffect(() => {
+    if (!remote || ready.current) return;
+    ready.current = true;
+    revision.current = remote.revision;
+    const server = normalize(remote.state);
+    if (server) {
+      synced.current = JSON.stringify(server);
+      dispatch({ type: "hydrate", state: server });
+    }
+  }, [remote, dispatch]);
+
+  useEffect(() => {
+    if (!ready.current) return;
+    const body = JSON.stringify(state);
+    if (body === synced.current) return;
+    const timer = window.setTimeout(async () => {
+      try {
+        const res = await fetch(apiUrl("planner"), {
+          method: "PUT",
+          headers: { "Content-Type": "application/json", "If-Match": String(revision.current) },
+          body,
+        });
+        if (res.status !== 200 && res.status !== 409) return;
+        const saved = (await res.json()) as RemotePlanner;
+        revision.current = saved.revision;
+        if (res.status === 200) {
+          synced.current = body;
+        } else {
+          const server = normalize(saved.state) ?? EMPTY;
+          synced.current = JSON.stringify(server);
+          dispatch({ type: "hydrate", state: server });
+        }
+      } catch {
+        /* offline: localStorage has it; the next change tries again */
+      }
+    }, SAVE_DELAY_MS);
+    return () => window.clearTimeout(timer);
+  }, [state, dispatch, remote]);
+}
+
+interface Store {
+  state: UserState;
+  dispatch: (a: Action) => void;
+  routine: Record<Weekday, string>;
+  units: Units;
+}
+
+const Ctx = createContext<Store | null>(null);
+
+export function StoreProvider({
+  config,
+  remote,
+  children,
+}: {
+  config: AppConfig | null;
+  /** planner state from the backend; null/undefined until the wardrobe has loaded */
+  remote?: RemotePlanner | null;
+  children: ReactNode;
+}) {
+  const [state, dispatch] = useReducer(reducer, undefined, load);
+  useEffect(() => {
+    writeJson(KEY, state);
+  }, [state]);
+  usePlannerSync(state, dispatch, remote);
+
+  const value = useMemo<Store>(() => {
+    const base = (config?.preferences.routine ?? {}) as Record<Weekday, string>;
+    return {
+      state,
+      dispatch,
+      routine: { ...base, ...(state.routine ?? {}) },
+      units: state.units ?? config?.preferences.units ?? "celsius",
+    };
+  }, [state, config]);
+
+  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+}
+
+export function useStore(): Store {
+  const v = useContext(Ctx);
+  if (!v) throw new Error("useStore outside StoreProvider");
+  return v;
+}

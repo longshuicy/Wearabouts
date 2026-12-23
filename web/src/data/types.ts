@@ -1,0 +1,152 @@
+// The shapes the backend returns.
+
+export type Category = "top" | "bottom" | "dress" | "outerwear" | "shoes" | "accessory";
+
+export interface GarmentColor {
+  name: string;
+  hex: string;
+  share: number;
+}
+
+export interface Garment {
+  id: string;
+  name: string;
+  category: Category;
+  subcategory: string;
+  wear_group: string;
+  colors: GarmentColor[];
+  pattern: string;
+  texture: string;
+  silhouette: string;
+  /** wide: too full to go under a cardigan */
+  sleeves?: "sleeveless" | "short" | "long" | "wide" | null;
+  styles: string[];
+  formality: number;
+  warmth: number;
+  seasons: string[];
+  layer: "base" | "mid" | "outer";
+  occasions: string[];
+  material?: string;
+  comfort?: number;
+  care?: string;
+  image: string | null;
+  /** backend: processing | labelling | ready | failed */
+  status?: string;
+  /** backend: the user has checked the AI's labels */
+  reviewed?: boolean;
+  /** backend: fields the user set; these win over the AI */
+  user_set?: string[];
+  /** backend: why processing failed, or a note such as "Not labelled" */
+  error?: string | null;
+  /** backend: rotate (degrees counter-clockwise), no_clean, AI enhancement on/off and hint */
+  image_settings?: ImageSettings;
+  /** backend: the rotation the piece had before you first changed it */
+  rotate_home?: number;
+  /** backend: the image shown is the AI-enhanced cut-out */
+  enhanced?: boolean;
+  /** backend: the cut-out before AI enhancement */
+  basic_image?: string | null;
+  /** backend: none | queued | running | done | failed */
+  enhance_status?: string;
+  enhance_error?: string | null;
+}
+
+export type Look = "ironed" | "neat" | "crisp";
+
+export interface ImageSettings {
+  rotate?: number;
+  no_clean?: boolean;
+  /** how the photo was lit: auto (default), yellow (correct warm bulbs harder), off (as photographed) */
+  light?: "auto" | "yellow" | "off";
+  enhance?: boolean;
+  enhance_note?: string;
+  /** this piece's own look; missing or null: what Settings says */
+  enhance_look?: Look[] | null;
+}
+
+export type FacetName =
+  | "occasion"
+  | "temperature"
+  | "weather"
+  | "palette"
+  | "style"
+  | "comfort"
+  | "effort"
+  | "activity";
+
+export interface Outfit {
+  id: string;
+  name: string;
+  garments: string[];
+  facets: Partial<Record<FacetName, string[]>>;
+  temp_c: [number, number];
+  palette: string[];
+  scores: { comfort: number; style: number; versatility: number };
+  substitutions?: { replace: string; with: string[] }[];
+  note: string;
+  /** has leggings: never borrowed for a related occasion */
+  workout_only?: boolean;
+}
+
+export interface Analysis {
+  version: number;
+  stats: {
+    garments: number;
+    outfits: number;
+    by_category: Record<string, number>;
+    colors: GarmentColor[];
+  };
+  style_dna: { summary: string; silhouettes: string[]; aesthetics: string[] };
+  heavy_lifters: { garment: string; outfits: number; note: string }[];
+  forgotten: { garment: string; outfits: number; note: string }[];
+  redundant: { garments: string[]; note: string }[];
+  laundry: { title: string; note: string }[];
+  missing_links: { facet: string; value: string; outfits: number; note: string }[];
+  worth_adding: {
+    name: string;
+    category: string;
+    priority: number;
+    new_outfits: number;
+    pairs_with: string[];
+    why: string;
+  }[];
+}
+
+export interface Occasion {
+  id: string;
+  label: string;
+  related?: string[];
+}
+
+export interface WearGroup {
+  weekly_limit: number;
+  wears_before_wash: number | null;
+}
+
+export interface AppConfig {
+  version: number;
+  temperature_bands_c: Record<string, [number, number]>;
+  facets: Record<string, string[]>;
+  weather_thresholds: {
+    precipitation_probability: number;
+    wind_kmh: number;
+    swing_c: number;
+    day_hours: [number, number];
+  };
+  occasions: Occasion[];
+  wear_groups: Record<string, WearGroup>;
+  default_group_by_category: Record<string, string>;
+  preferences: {
+    units: "fahrenheit" | "celsius";
+    fallback_location: { name: string; latitude: number; longitude: number };
+    laundry_weekdays: string[];
+    routine: Record<string, string>;
+  };
+}
+
+export interface WardrobeData {
+  garments: Garment[];
+  outfits: Outfit[];
+  analysis: Analysis | null;
+  config: AppConfig | null;
+}

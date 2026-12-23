@@ -1,0 +1,17 @@
+# id: functional tag used in data. label: name shown in the UI and given to the AI (changing one
+# makes the AI steps run again instead of using saved answers).
+occasions:
+  - { id: workday,        label: Low-key workday, related: [wfh, work-to-dinner] }
+  - { id: presentation,   label: Presentation, related: [conference, workday] }
+  - { id: conference,     label: Conference, related: [presentation, travel] }
+  - { id: wfh,            label: Work from home, related: [home, workday] }
+  - { id: work-to-dinner, label: Work to dinner, related: [workday, date-night] }
+  - { id: active,         label: Active day, related: [errands, neighborhood] }
+  - { id: travel,         label: Travel, related: [errands, active] }
+  - { id: friends,        label: Friends, related: [neighborhood, date-night] }
+  - { id: date-night,     label: Date night, related: [work-to-dinner, friends] }
+  - { id: neighborhood,   label: Neighborhood, related: [errands, friends] }
+  - { id: errands,        label: Errands, related: [neighborhood, low-energy] }
+  - { id: home,           label: Staying home, related: [lounge, wfh] }
+  - { id: lounge,         label: Relaxing at home, related: [home, low-energy] }
+  - { id: low-energy,     label: Low-energy day, related: [errands, lounge] }

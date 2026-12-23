@@ -1,0 +1,51 @@
+import { useEffect } from "react";
+import { Navigate, Route, Routes, useLocation } from "react-router-dom";
+import { AiConfirmProvider } from "./components/AiConfirm";
+import { Nav } from "./components/Nav";
+import { WardrobeProvider } from "./data/WardrobeProvider";
+import Lookbook from "./pages/Lookbook";
+import OutfitDetail from "./pages/OutfitDetail";
+import Day from "./pages/Day";
+import Wardrobe from "./pages/Wardrobe";
+import Settings from "./pages/Settings";
+import Week from "./pages/Week";
+import { StoreProvider } from "./store/store";
+import { ForecastProvider } from "./weather/ForecastProvider";
+
+function ScrollToTop() {
+  const { pathname } = useLocation();
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [pathname]);
+  return null;
+}
+
+export default function App() {
+  return (
+    <WardrobeProvider>
+      {(data) => (
+        <StoreProvider config={data?.config ?? null} remote={data?.planner}>
+          <ForecastProvider config={data?.config ?? null}>
+            <ScrollToTop />
+            <Nav />
+            <main className="main">
+              <AiConfirmProvider>
+                <Routes>
+                  <Route path="/" element={<Navigate to="/week" replace />} />
+                  <Route path="/day/:date" element={<Day />} />
+                  <Route path="/today" element={<Day />} />
+                  <Route path="/week" element={<Week />} />
+                  <Route path="/lookbook" element={<Lookbook />} />
+                  <Route path="/outfit/:id" element={<OutfitDetail />} />
+                  <Route path="/wardrobe" element={<Wardrobe />} />
+                  <Route path="/settings" element={<Settings />} />
+                  <Route path="*" element={<Navigate to="/week" replace />} />
+                </Routes>
+              </AiConfirmProvider>
+            </main>
+          </ForecastProvider>
+        </StoreProvider>
+      )}
+    </WardrobeProvider>
+  );
+}

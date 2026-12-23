@@ -1,0 +1,14 @@
+# docker compose up -d   →  http://localhost:8000
+# Data (database, photos, images, AI caches, rembg model) lives in ./data on this machine.
+services:
+  wearabouts:
+    build: .
+    image: wearabouts:latest
+    ports:
+      - "127.0.0.1:8000:8000"   # this laptop only
+    env_file:
+      - path: .env
+        required: false
+    volumes:
+      - ./data:/app/data
+    restart: unless-stopped

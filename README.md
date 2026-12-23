@@ -1,0 +1,66 @@
+# Wearabouts
+
+Plan outfits from the clothes you already own. Add phone photos of your clothes and get a lookbook, a
+weekly plan that follows the weather, and an audit of your wardrobe.
+
+It runs on your own computer, for one user. Photos are cut out locally; AI steps use your own API keys.
+
+## Features
+
+- **Wardrobe**: one photo per piece. The background is removed and AI fills in the labels; your corrections always win.
+- **Looks**: AI composes outfits, and fixed rules check them (complete, right for the temperature, no odd pairings).
+- **Week and Day**: a plan for this week and the next from your routine and the forecast. Lock, swap or shuffle.
+- **Lookbook**: filter looks by occasion, temperature, weather, style and more.
+- **Audit**: what you use most, what you rarely wear, gaps, and what would be worth adding.
+- **Your stylist**: add your own taste and rules in Settings.
+- **AI enhancement** (optional, paid): tidies wrinkles and lighting. The original cut-out is kept.
+
+## Quick start
+
+Needs Python 3.12+ and Node 20+.
+
+```bash
+make setup
+make dev
+```
+
+Open http://localhost:5173, add an AI key under Settings (gear icon), then add photos on the Wardrobe page.
+The first photo downloads the background-removal model (about 1 GB).
+
+With Docker instead: `make up`, then open http://localhost:8000.
+
+| Command | Does |
+|---|---|
+| `make dev` | Backend on :8000 and website on :5173, both reloading |
+| `make serve` | Builds the website and serves everything on :8000 |
+| `make up` / `make down` | Starts / stops Docker Compose |
+| `make test` | Runs the backend tests |
+
+## AI providers
+
+Anthropic, OpenAI, Google Gemini, NCSA Lumen, or any OpenAI-compatible URL such as a local Ollama. Pick a
+model for labelling, for looks and for enhancement (OpenAI or Gemini only). Without a labelling model you can
+fill in labels by hand; looks need a model.
+
+Keys can also come from `.env` (see [.env.example](.env.example)); they are copied into Settings once, on first start.
+
+## Your data
+
+Everything is stored in `data/`, which git ignores: database, photos, images, caches and the encryption key.
+Back up that folder to keep your wardrobe.
+
+- API keys are encrypted, and the browser only sees their last four characters.
+- Labelling and enhancement send the cut-out picture to the provider you chose; looks and analysis send text only.
+- The website asks Open-Meteo for the forecast at your location, and loads its fonts from Google Fonts.
+- There is no login. The server listens on this computer only, so don't expose it to a network.
+
+`make setup` also turns on a [pre-commit hook](.githooks/pre-commit) that blocks keys, `.env` files, photos and databases.
+
+## More
+
+- [Architecture](docs/architecture.md)
+- [Design](docs/design.md)
+
+## License
+
+[MIT](LICENSE)

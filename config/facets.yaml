@@ -1,0 +1,24 @@
+# Controlled vocabulary. OR within a facet, AND across facets.
+# Availability and garment facets are derived at runtime, not listed here.
+temperature_bands_c:   # apparent temperature, upper bound exclusive
+  freezing: [-50, 0]
+  cold: [0, 7]
+  chilly: [7, 13]
+  mild: [13, 20]
+  warm: [20, 26]
+  hot: [26, 50]
+
+facets:
+  temperature: [freezing, cold, chilly, mild, warm, hot]
+  weather: [dry, rainy, snowy, windy, humid, temperature-swing]
+  palette: [neutral, monochrome, earth-tones, pastel, jewel-tones, high-contrast, colorful]
+  style: [minimalist, classic, feminine, playful, preppy, sporty, elegant]
+  comfort: [cozy, relaxed, structured, athletic]
+  effort: [grab-and-go, everyday, dressed-up]
+  activity: [sitting, walking, exercise, indoor, outdoor]
+
+weather_thresholds:
+  precipitation_probability: 40   # % → rainy / snowy
+  wind_kmh: 30                    # → windy
+  swing_c: 10                     # daytime apparent range → temperature-swing
+  day_hours: [8, 20]

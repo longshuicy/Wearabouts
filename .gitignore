@@ -1,0 +1,39 @@
+# Folders from the old offline pipeline; never commit personal photos or exports
+raw/
+retouched/
+build/
+web/public/data/
+web/public/images/
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Node / web
+node_modules/
+web/dist/
+*.tsbuildinfo
+
+# Secrets and env
+.env
+.env.*
+!.env.example
+
+# Editors / OS
+.DS_Store
+.vscode/
+.idea/
+*.swp
+*.log
+*.local
+
+# Claude Code local settings
+.claude/settings.local.json
+
+# Backend data: database, original photos, processed images, AI caches
+data/

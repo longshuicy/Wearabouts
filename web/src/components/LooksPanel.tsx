@@ -1,0 +1,187 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Link } from "react-router-dom";
+import { useAiConfirm, type AiJob } from "./AiConfirm";
+import { useWardrobe } from "../data/WardrobeProvider";
+import { api, type LooksPending } from "../lib/api";
+
+// "Build new looks": by hand here, or by itself after an upload when one-stop is on in Settings. Shows what it would build, runs it in
+// the background, and reloads the wardrobe when it's done.
+
+const POLL_MS = 2000;
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+// Matches the backend: one request per 8 pieces, 4 to 8 looks each (looks.py).
+const maxNewLooks = (pieces: number) => Math.ceil(pieces / 8) * Math.max(4, Math.min(8, 2 * pieces));
+
+export function LooksPanel() {
+  const { data, reload } = useWardrobe();
+  const [p, setP] = useState<LooksPending | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [starting, setStarting] = useState(false);
+  const confirmAi = useAiConfirm();
+  const lastJob = useRef<string | null>(null);
+
+  const load = useCallback(() => {
+    api.looksPending().then(setP, (e) => setError(e instanceof Error ? e.message : String(e)));
+  }, []);
+
+  // Re-read whenever the wardrobe changes (uploads, corrections, deletes).
+  useEffect(load, [load, data]);
+
+  const active = p?.job && (p.job.status === "queued" || p.job.status === "running");
+  const held = p?.job?.status === "held"; // paused
+  const busy = active || held;
+  const polling = active || p?.due;
+  useEffect(() => {
+    if (!polling) return;
+    const t = setInterval(load, POLL_MS);
+    return () => clearInterval(t);
+  }, [polling, load]);
+
+  // A build just finished: bring in the new looks and analysis.
+  useEffect(() => {
+    const key = p?.job ? `${p.job.id}:${p.job.status}` : null;
+    if (lastJob.current && key !== lastJob.current && p?.job && !busy) void reload();
+    lastJob.current = key;
+  }, [p, busy, reload]);
+
+  async function start(title: string, action: string, job: AiJob, fn: () => Promise<LooksPending>, note?: string) {
+    if (await confirmAi(title, action, [job], note)) await send(fn);
+  }
+
+  async function send(fn: () => Promise<LooksPending>) {
+    setStarting(true);
+    setError(null);
+    try {
+      setP(await fn());
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setStarting(false);
+    }
+  }
+
+  // Counted again on the click: favourites and planned days may have changed since.
+  async function startOver(pieces: number) {
+    let now: LooksPending;
+    try {
+      now = await api.looksPending();
+    } catch (e) {
+      return setError(e instanceof Error ? e.message : String(e));
+    }
+    const kept = now.looks - now.replaceable;
+    await start(
+      "Start over with new looks?",
+      "Start over",
+      { task: "looks", text: `Build up to ${maxNewLooks(pieces)} looks from all ${pieces} pieces (${Math.ceil(pieces / 8)} requests), then update your wardrobe analysis` },
+      () => api.refreshLooks("replace"),
+      `${plural(now.replaceable, "look")} will be replaced once the new ones are ready. ${
+        kept ? `${plural(kept, "favourite or planned look")} ${kept === 1 ? "stays" : "stay"}. ` : ""
+      }This can't be undone, but if the build fails, your looks stay as they are.`,
+    );
+  }
+
+  if (!p) return error ? <p className="notice" role="alert">{error}</p> : null;
+
+  // Looks are built around new or corrected pieces; accessories only join looks built for others.
+  const accessories = new Set(data?.garments.filter((g) => g.category === "accessory").map((g) => g.id));
+  const fresh = p.new.filter((id) => !accessories.has(id)).length;
+  const corrected = p.changed.filter((id) => !accessories.has(id)).length;
+  const count = fresh + corrected;
+  const todo = count > 0;
+  const pieces = [fresh && plural(fresh, "new piece"), corrected && plural(corrected, "corrected piece")].filter(Boolean).join(" and ");
+  const most = maxNewLooks(count);
+  const all = data?.garments.filter((g) => g.status === "ready" && g.category && g.category !== "accessory").length ?? 0;
+  const [done, steps] = (p.job?.progress ?? "").split("/").map(Number); // NaN when only the analysis is left
+  const step = steps ? ` (step ${done} of ${steps})` : "";
+  const working =
+    p.job?.kind === "analysis" || p.job?.progress === "analysis" ? "Updating your wardrobe analysis…" : `Building new looks${step}…`;
+
+  return (
+    <section className="looks-panel stack-8 audit-wide" aria-live="polite">
+      <div className="row-between">
+        <div className="stack-2">
+          <strong className="small">New looks</strong>
+          <span className="small muted">
+            {held
+              ? `Paused${step}. Your current looks stay as they are. A request already sent still finishes.`
+              : active
+              ? working
+              : p.due
+                ? "New looks will be built by themselves once your photos are done."
+              : todo
+                ? `Ready to build looks from ${pieces}. Your current looks stay unless they no longer work.`
+                : `No new pieces. Add clothes or shoes, or build from everything again, for example after changing your stylist in Settings.${p.analysis_stale ? " Your wardrobe analysis is out of date." : ""}`}
+          </span>
+        </div>
+        <div className="chips">
+          {active && <button className="pill pill-sm" disabled={starting} onClick={() => void send(() => api.controlLooks("pause"))}>Pause</button>}
+          {held && (
+            <button className="pill pill-sm pill-dark" disabled={!p.model || starting} onClick={() =>
+                start(
+                  "Continue building?",
+                  "Continue",
+                  { task: "looks", text: steps ? `The remaining ${plural(steps - done, "step")}, ending with your wardrobe analysis` : "Finish the wardrobe analysis" },
+                  () => api.controlLooks("resume"),
+                  "Finished requests are reused, unless you changed pieces, favourites or planned days meanwhile.",
+                )
+              }>
+              Continue
+            </button>
+          )}
+          {busy && <button className="pill pill-sm" disabled={starting} onClick={() => void send(() => api.controlLooks("stop"))}>Stop</button>}
+          {!busy && !todo && p.analysis_stale && (
+            <button className="pill pill-sm" disabled={starting} onClick={() =>
+                start("Update your wardrobe analysis?", "Update analysis", { task: "looks", text: "Rewrite the wardrobe analysis (several requests)" }, api.refreshAnalysis)
+              }>
+              Update analysis
+            </button>
+          )}
+          {!busy && !todo && all > 0 && (
+            <button className="pill pill-sm" disabled={!p.model || starting} onClick={() =>
+                start(
+                  "Build looks from everything?",
+                  "Build looks",
+                  { task: "looks", text: `Build up to ${maxNewLooks(all)} more looks from all ${all} pieces (${Math.ceil(all / 8)} requests), then update your wardrobe analysis. Looks you have stay, unless they no longer work` },
+                  () => api.refreshLooks("all"),
+                )
+              }>
+              Build from everything
+            </button>
+          )}
+          {!busy && all > 0 && p.looks > 0 && (
+            <button className="pill pill-sm" disabled={!p.model || starting} onClick={() => void startOver(all)}>Start over…</button>
+          )}
+          {!busy && todo && <button
+            className="pill pill-sm pill-dark"
+            disabled={!p.model || starting}
+            onClick={() =>
+              start(
+                "Build new looks?",
+                "Build new looks",
+                { task: "looks", text: `Build up to ${most} looks from ${pieces}, then update your wardrobe analysis (several requests)` },
+                () => api.refreshLooks(),
+              )
+            }
+          >
+            Build new looks
+          </button>}
+        </div>
+      </div>
+      {!p.model && (
+        <p className="small muted">
+          Choose a looks model in <Link to="/settings">Settings</Link> to build new looks.
+        </p>
+      )}
+      {!busy && !p.due && p.not_ready > 0 && todo && (
+        <p className="small muted">{plural(p.not_ready, "piece")} still being processed. Wait for them to include them in this build.</p>
+      )}
+      {!busy && p.unlabelled > 0 && (
+        <p className="small muted">{plural(p.unlabelled, "piece")} without a category can't be in looks yet.</p>
+      )}
+      {p.job?.status === "stopped" && <p className="small muted">The last build was stopped, so your looks didn't change.</p>}
+      {p.job?.status === "failed" && <p className="notice">The last run didn't work: {p.job.error}</p>}
+      {error && <p className="notice" role="alert">{error}</p>}
+    </section>
+  );
+}

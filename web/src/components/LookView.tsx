@@ -1,0 +1,77 @@
+import { useState, type ReactNode } from "react";
+import { Link } from "react-router-dom";
+import { useWardrobe } from "../data/WardrobeProvider";
+import type { Outfit } from "../data/types";
+import { capitalize } from "../lib/dates";
+import { FlatLay, GarmentArt } from "./FlatLay";
+import { GarmentSheet } from "./GarmentSheet";
+
+/** One look, shown large: picture, name and note, its pieces (click one to edit it) and
+ * substitutions. The Day page and the look's own page both use it and add their own buttons. */
+export function LookView({ outfit: o, kicker, heading: Heading = "h1", to, below, children }: {
+  outfit: Outfit;
+  kicker: string;
+  heading?: "h1" | "h2";
+  /** makes the name a link */
+  to?: string;
+  /** right under the note */
+  below?: ReactNode;
+  /** the buttons at the end */
+  children?: ReactNode;
+}) {
+  const { data } = useWardrobe();
+  const [editId, setEditId] = useState<string | null>(null);
+  if (!data) return null;
+  const pieces = o.garments.map((g) => data.garmentById.get(g)).filter((g) => !!g);
+  const editing = pieces.find((g) => g.id === editId);
+  const swaps = (o.substitutions ?? []).flatMap((s) => {
+    const from = data.garmentById.get(s.replace);
+    const to = s.with.map((w) => data.garmentById.get(w)?.name.toLowerCase()).filter(Boolean);
+    return from && to.length ? [{ id: s.replace, from: from.name, to: to.join(" or the ") }] : [];
+  });
+
+  return (
+    <div className="outfit-layout">
+      <figure className="hero-lay tall">
+        <FlatLay garments={pieces} label={`${o.name}: ${pieces.map((g) => g.name.toLowerCase()).join(", ")}, laid flat`} />
+      </figure>
+
+      <div className="stack-16">
+        <section className="stack-8">
+          <span className="eyebrow accent">{kicker}</span>
+          <Heading className="serif page-title look-title">{to ? <Link to={to}>{o.name}</Link> : o.name}</Heading>
+          <p className="body">{o.note}</p>
+          {below}
+        </section>
+
+        <section>
+          <h3 className="eyebrow list-head">In this look</h3>
+          {pieces.map((g) => (
+            <button key={g.id} type="button" className="garment-row" aria-haspopup="dialog" aria-label={`Edit ${g.name}`} onClick={() => setEditId(g.id)}>
+              <div className="garment-thumb"><GarmentArt g={g} small /></div>
+              <div className="stack-2">
+                <span className="garment-name">{g.name}</span>
+                <span className="muted small">{capitalize(g.subcategory)}{g.colors[0] ? ` · ${g.colors[0].name}` : ""}</span>
+              </div>
+              <span className="garment-edit small" aria-hidden="true">Edit</span>
+            </button>
+          ))}
+        </section>
+
+        {swaps.length > 0 && (
+          <section className="card stack-8">
+            <h3 className="eyebrow">Substitutions</h3>
+            {swaps.map((s) => (
+              <p key={s.id} className="small-body">
+                <strong>{s.from} in the wash?</strong> Wear the {s.to} instead.
+              </p>
+            ))}
+          </section>
+        )}
+
+        {children}
+      </div>
+      {editing && <GarmentSheet garment={editing} config={data.config} onClose={() => setEditId(null)} />}
+    </div>
+  );
+}

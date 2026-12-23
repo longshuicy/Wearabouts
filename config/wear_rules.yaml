@@ -1,0 +1,20 @@
+# weekly_limit: max appearances in a week, Monday to Sunday (variety; not reset by laundry)
+# wears_before_wash: wears until dirty (null = never needs washing for planning purposes)
+wear_groups:
+  tops:        { weekly_limit: 1, wears_before_wash: 1 }
+  jeans:       { weekly_limit: 2, wears_before_wash: 4 }
+  bottoms:     { weekly_limit: 2, wears_before_wash: 2 }
+  dresses:     { weekly_limit: 1, wears_before_wash: 1 }
+  outerwear:   { weekly_limit: 3, wears_before_wash: 10 }
+  activewear:  { weekly_limit: 1, wears_before_wash: 1 }
+  shoes:       { weekly_limit: 4, wears_before_wash: null }
+  accessories: { weekly_limit: 7, wears_before_wash: null }
+
+# Fallback when a garment's wear_group is missing
+default_group_by_category:
+  top: tops
+  bottom: bottoms
+  dress: dresses
+  outerwear: outerwear
+  shoes: shoes
+  accessory: accessories

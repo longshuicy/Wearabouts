@@ -1,0 +1,70 @@
+#!/usr/bin/env bash
+# Blocks commits that contain secrets or private files.
+# Enabled by `make setup` (git config core.hooksPath .githooks).
+#
+# 1. Forbidden paths: .env files, data/, raw/, retouched/, build/, photos, databases, private keys.
+# 2. gitleaks on the staged changes, if installed (brew install gitleaks).
+# 3. Built-in patterns for the keys this project uses (Anthropic, OpenAI, Lumen, Gemini, ...),
+#    so the hook still protects you without gitleaks.
+#
+# A false positive? Fix the file if you can. Otherwise, for one line, add the comment
+# "pragma: allowlist secret" on it (built-in check) and "gitleaks:allow" (gitleaks).
+set -uo pipefail
+
+red() { printf '\033[31m%s\033[0m\n' "$*" >&2; }
+fail=0
+
+staged=$(git diff --cached --name-only --diff-filter=ACMR)
+[ -z "$staged" ] && exit 0
+
+# --- 1. files that must never be committed ---------------------------------
+forbidden='(^|/)\.env$|(^|/)\.env\.(?!example$)[^/]+$|^data/|^raw/|^retouched/|^build/|^web/public/(data|images)/|\.(pem|key|p12|pfx)$|\.(?i:jpe?g|png|webp|heic|heif|gif|tiff?|db|sqlite3?)$|(^|/)id_(rsa|ed25519|ecdsa)$|(^|/)credentials\.json$|\.claude/settings\.local\.json$'
+bad_files=$(printf '%s\n' "$staged" | FORBIDDEN="$forbidden" perl -ne 'print if /$ENV{FORBIDDEN}/' || true)
+if [ -n "$bad_files" ]; then
+  red "Refusing to commit private files:"
+  printf '  %s\n' $bad_files >&2
+  red "Unstage them with: git restore --staged <file>"
+  fail=1
+fi
+
+# --- 2. gitleaks ------------------------------------------------------------
+if command -v gitleaks >/dev/null 2>&1; then
+  if ! gitleaks git --staged --redact --no-banner --log-level error >&2; then
+    red "gitleaks found a secret in the staged changes (shown redacted above)."
+    fail=1
+  fi
+else
+  printf 'pre-commit: gitleaks not installed; using the built-in checks only (brew install gitleaks).\n' >&2
+fi
+
+# --- 3. built-in patterns on added lines -------------------------------------
+patterns=(
+  'sk-ant-[A-Za-z0-9_-]{20,}'                         # Anthropic
+  'sk-(proj-|svcacct-)?[A-Za-z0-9_-]{32,}'            # OpenAI
+  'sk_[A-Za-z0-9]{24,}'                               # Lumen project key
+  'AIza[0-9A-Za-z_-]{35}'                             # Google / Gemini
+  'gh[pousr]_[A-Za-z0-9]{36,}'                        # GitHub
+  'AKIA[0-9A-Z]{16}'                                  # AWS access key
+  'xox[abpr]-[A-Za-z0-9-]{10,}'                       # Slack
+  '-----BEGIN [A-Z ]*PRIVATE KEY-----'
+  '(?i)(api[_-]?key|secret[_-]?key|auth[_-]?token|password|app_secret_key)\s*[:=]\s*["'"'"']?[A-Za-z0-9_+/=.-]{16,}'
+)
+joined=$(IFS='|'; echo "${patterns[*]}")
+# Prints "<file>:<n-th added line>" only, never the matched text.
+hits=$(git diff --cached -U0 --no-color --diff-filter=ACMR | PATTERN="$joined" perl -ne '
+  if (/^\+\+\+ b\/(.*)/) { $f = $1; $n = 0; next }
+  next unless /^\+/; $n++;
+  next if /pragma: allowlist secret/;
+  print "$f (added line $n)\n" if /$ENV{PATTERN}/;
+' || true)
+if [ -n "$hits" ]; then
+  red "Possible secret in the staged changes:"
+  printf '  %s\n' "$hits" >&2
+  fail=1
+fi
+
+if [ "$fail" -ne 0 ]; then
+  red "Commit blocked. Move secrets to .env (git-ignored) or the app's Settings."
+  exit 1
+fi
+exit 0

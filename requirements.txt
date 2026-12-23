@@ -1,0 +1,7 @@
+pyyaml>=6.0
+pillow>=10.0
+pillow-heif>=0.16
+opencv-python-headless>=4.8
+rembg[cpu]>=2.0.57
+anthropic>=2.15
+requests>=2.31

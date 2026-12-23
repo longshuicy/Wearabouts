@@ -1,0 +1,61 @@
+import { useEffect, useMemo, useState } from "react";
+import { useWardrobe } from "../data/WardrobeProvider";
+import { addDays, isWeekend, mondayOf, todayKey } from "../lib/dates";
+import { readJson, writeJson } from "../lib/storage";
+import { useStore } from "../store/store";
+import { useForecast } from "../weather/ForecastProvider";
+import { plan, type Plan } from "./planner";
+
+// date → the look that day had, for this week up to today. Kept in this browser only: it is noted
+// without the user doing anything, so saving it with the plan would clash with their real changes.
+const SHOWN_KEY = "wearabouts:shown";
+
+/** Monday of the current week; the next one when only a weekend that isn't planned is left. */
+export function useThisMonday(): string {
+  const { state } = useStore();
+  const today = todayKey();
+  return addDays(mondayOf(today), !state.weekend && isWeekend(today) ? 7 : 0);
+}
+
+/** The plan for this week or the next. */
+export function usePlan(nextWeek = false): Plan | null {
+  const { data } = useWardrobe();
+  const { state, routine } = useStore();
+  const [shown] = useState(() => readJson<Record<string, string>>(SHOWN_KEY) ?? {});
+  const { day, status } = useForecast();
+  const today = todayKey();
+  const monday = useThisMonday();
+  const result = useMemo(() => {
+    if (!data?.config) return null;
+    const config = data.config;
+    const week = (start: string, before?: Plan) =>
+      plan({
+        start,
+        today,
+        before: before?.days,
+        weekend: state.weekend,
+        outfits: data.outfits,
+        garments: data.garmentById,
+        config,
+        routine,
+        special: state.special,
+        locks: state.locks,
+        picks: state.picks,
+        shown,
+        favourites: state.favourites,
+        seed: state.seeds[start] ?? state.seed,
+        weather: day,
+      });
+    const current = week(monday);
+    return nextWeek ? week(addDays(monday, 7), current) : current;
+  }, [data, state, routine, day, today, monday, nextWeek, shown]);
+
+  // Remember today's look, so it stays the same once the day has passed.
+  useEffect(() => {
+    if (!result || nextWeek || status === "loading") return;
+    for (const d of result.days) if (d.date <= today && d.outfit) shown[d.date] = d.outfit.id;
+    for (const date of Object.keys(shown)) if (date < monday) delete shown[date];
+    writeJson(SHOWN_KEY, shown);
+  }, [result, nextWeek, status, today, monday, shown]);
+  return result;
+}
