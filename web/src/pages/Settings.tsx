@@ -270,7 +270,8 @@ function ProviderRow({ p, busy, run, error }: { p: Provider; busy: string | null
   const [url, setUrl] = useState(p.needs_url ? p.base_url ?? "" : "");
   const [open, setOpen] = useState(false);
   const mine = busy === `key-${p.name}`;
-  const status = p.needs_url
+  const status = p.key_unreadable ? "The saved key can’t be read any more. Enter it again."
+    : p.needs_url
     ? p.ready ? `${p.base_url}${p.has_key ? ` · key ••••${p.key_hint ?? ""}` : ""}` : "Not set up"
     : p.has_key ? `Key ••••${p.key_hint ?? ""}${p.tested_at ? " · checked" : ""}` : "No key";
 
@@ -292,14 +293,14 @@ function ProviderRow({ p, busy, run, error }: { p: Provider; busy: string | null
           <span className="settings-text muted">{status}</span>
         </div>
         <div className="row">
-          {p.ready && !open && (
+          {(p.ready || p.key_unreadable) && !open && (
             <button className="text-btn danger" disabled={busy !== null} onClick={() => run(`key-${p.name}`, () => api.removeProvider(p.name))}>
               Remove
             </button>
           )}
           {!open && (
             <button className="pill pill-sm" disabled={busy !== null} onClick={() => setOpen(true)}>
-              {p.ready ? "Change" : "Add"}
+              {p.key_unreadable ? "Enter key" : p.ready ? "Change" : "Add"}
             </button>
           )}
         </div>

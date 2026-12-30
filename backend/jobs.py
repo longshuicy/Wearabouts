@@ -28,6 +28,7 @@ from pipeline.common import JsonCache, hash_inputs
 from pipeline.retouch import StopBatch
 
 from . import ai_settings, storage
+from .crypto import KeyUnreadable
 from .models import AiUsage, AppSetting, Garment, Job, Photo, utcnow
 from .settings import Settings
 
@@ -263,6 +264,7 @@ class Snapshot:
     enhance_choice: Any = None  # retouch.RetouchChoice from Settings, or None
     description: str | None = None  # the labels in words, for the image model
     rules: str | None = None  # the user's own rules for this task, from Settings
+    key_error: str | None = None  # the chosen provider's saved key can't be read
     used: list[dict] = field(default_factory=list)  # paid requests made, saved even if the task fails
 
 
@@ -726,10 +728,16 @@ class Worker:
                     photo_sha256=photo.sha256 if photo else None,
                 )
                 if job.kind == "label":
-                    snap.label_choice = ai_settings.llm_choice(s, self.settings, "labelling")
+                    try:
+                        snap.label_choice = ai_settings.llm_choice(s, self.settings, "labelling")
+                    except KeyUnreadable as e:
+                        snap.key_error = str(e)
                     snap.rules = ai_settings.get_ai(s)["rules"]["labelling"]
                 elif job.kind == "enhance":
-                    snap.enhance_choice = ai_settings.enhance_choice(s, self.settings)
+                    try:
+                        snap.enhance_choice = ai_settings.enhance_choice(s, self.settings)
+                    except KeyUnreadable as e:
+                        snap.key_error = str(e)
                     if snap.enhance_choice and (look := g.image_settings.get("enhance_look")) is not None:
                         snap.enhance_choice = replace(snap.enhance_choice, look=tuple(look))  # its own
                     snap.description = describe(g)
@@ -743,6 +751,8 @@ class Worker:
         result, error, stop = None, None, False
         if snap is None:
             error = "garment no longer exists"
+        elif snap.key_error:  # no other enhancement would work either
+            error, stop = snap.key_error, job.kind == "enhance"
         else:
             try:
                 result = TASKS[job.kind](self.settings, snap, job.params)
