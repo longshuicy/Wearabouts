@@ -41,6 +41,8 @@ type Action =
   | { type: "setRoutine"; routine: Partial<Record<Weekday, string>> }
   | { type: "special"; date: string; occasion: string | null }
   | { type: "favourite"; outfit: string }
+  | { type: "replaceLook"; outfit: string; by: string }
+  | { type: "forget"; outfit: string }
   | { type: "units"; units: Units }
   | { type: "weekend"; on: boolean }
   | { type: "hydrate"; state: UserState };
@@ -82,6 +84,15 @@ function reducer(s: UserState, a: Action): UserState {
         ...s,
         favourites: s.favourites.includes(a.outfit) ? s.favourites.filter((f) => f !== a.outfit) : [...s.favourites, a.outfit],
       };
+    case "replaceLook": { // the new look takes over the old one's days and favourite mark
+      const swap = (o: string) => (o === a.outfit ? a.by : o);
+      const all = (rec: Record<string, string>) => Object.fromEntries(Object.entries(rec).map(([d, o]) => [d, swap(o)]));
+      return { ...s, locks: all(s.locks), picks: all(s.picks), favourites: s.favourites.map(swap) };
+    }
+    case "forget": { // the look was deleted
+      const rest = (rec: Record<string, string>) => Object.fromEntries(Object.entries(rec).filter(([, o]) => o !== a.outfit));
+      return { ...s, locks: rest(s.locks), picks: rest(s.picks), favourites: s.favourites.filter((f) => f !== a.outfit) };
+    }
     case "units":
       return { ...s, units: a.units };
     case "weekend":

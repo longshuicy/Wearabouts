@@ -1,5 +1,7 @@
-# weekly_limit: max appearances in a week, Monday to Sunday (variety; not reset by laundry)
-# wears_before_wash: wears until dirty (null = never needs washing for planning purposes)
+# weekly_limit: the wear limit. Max times one piece is planned in a week, Monday to Sunday.
+#   The weekly plan follows it; only looks the user adds by hand can go over, after a warning.
+# wears_before_wash: wears until dirty (null = never needs washing). Used only by the wardrobe
+#   analysis, with laundry_weekdays in preferences.yaml, to estimate if there are enough clean clothes.
 wear_groups:
   tops:        { weekly_limit: 1, wears_before_wash: 1 }
   jeans:       { weekly_limit: 2, wears_before_wash: 4 }
@@ -18,3 +20,6 @@ default_group_by_category:
   outerwear: outerwear
   shoes: shoes
   accessory: accessories
+  jewelry: accessories
+  bag: accessories
+  umbrella: accessories

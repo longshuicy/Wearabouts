@@ -1,0 +1,82 @@
+# The specific types of each category, in the order they are shown.
+# A piece gets the first type whose words are in its name, or else in its type label. A type you
+# set yourself always wins. `general` words count only when nothing more specific fits.
+types:
+  top:
+    hoodie: [hoodie, hooded sweatshirt]
+    cardigan: [cardigan, shrug, bolero]
+    sweatshirt: [sweatshirt]
+    sweater: [sweater, sweather, pullover, jumper, turtleneck]
+    tunic: [tunic]
+    tank top: [tank, cami, camisole, sleeveless top]
+    long-sleeve tee: { words: [long sleeve t-shirt, long sleeve tee, long sleeve top], general: [long sleeve] }
+    t-shirt: [t-shirt, tee]
+    shirt: [button-down, button-up, flannel, oxford, shirt]
+    blouse: [blouse]
+    other top: { general: [top] }
+  bottom:
+    jeans: [jeans]
+    leggings: [leggings, tights, yoga pants]
+    sweatpants: [sweatpants, joggers, track pants, athletic pants]
+    athletic shorts: [athletic shorts, gym shorts, running shorts, bike shorts]
+    shorts: [shorts]
+    mini skirt: [mini skirt, skort]
+    midi skirt: [midi skirt]
+    maxi skirt: [maxi skirt]
+    overalls: [overalls, dungarees]
+    trousers: { words: [trousers, slacks, chinos, culottes], general: [pants] }
+    other skirt: { general: [skirt] }
+  dress:
+    jumpsuit: [jumpsuit, romper, playsuit]
+    t-shirt dress: [t-shirt dress, tee dress]
+    wrap dress: [wrap dress]
+    mini dress: [mini]
+    midi dress: [midi]
+    maxi dress: [maxi]
+    other dress: { general: [dress, gown] }
+  outerwear:
+    puffer vest: [puffer vest, quilted vest, down vest]
+    vest: [vest, gilet]
+    trench coat: [trench]
+    puffer: [puffer, down jacket, down coat, parka]
+    rain jacket: [rain, raincoat, windbreaker]
+    denim jacket: [denim jacket, jean jacket]
+    leather jacket: [leather jacket, biker]
+    fleece: [fleece]
+    blazer: [blazer]
+    coat: [coat]
+    other jacket: { general: [jacket] }
+  shoes:
+    hiking shoes: [hiking, hiker, trail]
+    sneakers: [sneakers, trainers, tennis shoes, running shoes]
+    ankle boots: [ankle boots, booties, chelsea]
+    tall boots: [riding boots, knee boots, tall boots]
+    boots: [boots]
+    loafers: [loafers, moccasins, oxfords, brogues]
+    clogs: [clogs, crocs, mules]
+    sandals: [sandals, flip-flops, slides, espadrilles]
+    flats: [flats, ballerinas, mary janes]
+    heels: [heels, pumps, stilettos, wedges]
+  accessory:
+    scarf: [scarf, shawl, bandana]
+    hat: [hat, beanie, cap, beret]
+    belt: [belt]
+    gloves: [gloves, mittens]
+    sunglasses: [sunglasses, glasses]
+    socks: [socks, tights, stockings]
+    hair accessory: [headband, hair clip, scrunchie, hair]
+  jewelry:
+    necklace: [necklace, pendant, chain, choker]
+    earrings: [earrings, studs, hoops]
+    bracelet: [bracelet, bangle, cuff]
+    ring: [ring]
+    watch: [watch]
+    brooch: [brooch, pin]
+  bag:
+    backpack: [backpack, rucksack]
+    crossbody: [crossbody, messenger, belt bag, fanny pack, sling]
+    clutch: [clutch, evening bag, wristlet]
+    tote: [tote, shopper]
+    shoulder bag: [shoulder bag, hobo]
+    handbag: [handbag, purse, satchel, top-handle]
+  umbrella: {}

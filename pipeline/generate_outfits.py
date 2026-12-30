@@ -13,6 +13,7 @@ from collections import Counter
 
 from . import llm
 from .common import (
+    EXTRAS,
     JsonCache,
     garment_summary,
     get_logger,
@@ -63,10 +64,11 @@ def wardrobe_text(garments: list[dict]) -> str:
 
 
 def anchor_order(garments: list[dict]) -> list[str]:
-    """Interleave categories so each batch mixes tops, bottoms, shoes, etc. Accessories go last."""
+    """Interleave categories so each batch mixes tops, bottoms, shoes, etc. Accessories,
+    jewelry and bags are left out."""
     by_cat: dict[str, list[str]] = {}
     for g in sorted(garments, key=lambda g: g["id"]):
-        if g.get("category") == "accessory":
+        if g.get("category") in EXTRAS:
             continue
         by_cat.setdefault(g.get("category") or "other", []).append(g["id"])
     order, queues = [], [list(v) for _, v in sorted(by_cat.items())]
@@ -86,7 +88,7 @@ def progress_text(kept: list[dict], garments: list[dict], vocab: dict[str, list[
     sets = "\n".join(f"- {o['name']}: {', '.join(o['garments'])}" for o in kept)
     thin_occ = [f"{k} ({occ[k]})" for k in vocab["occasion"] if occ[k] < 3]
     thin_temp = [f"{k} ({temp[k]})" for k in vocab["temperature"] if temp[k] < 3]
-    low = sorted((per_garment[g["id"]], g["id"]) for g in garments if g.get("category") != "accessory")[:10]
+    low = sorted((per_garment[g["id"]], g["id"]) for g in garments if g.get("category") not in EXTRAS)[:10]
     return (
         f"Outfits already in the library ({len(kept)}); do not repeat these garment sets or names:\n{sets}\n\n"
         f"Thin occasion coverage: {', '.join(thin_occ) or 'none'}\n"
@@ -118,11 +120,13 @@ def generate(garments: list[dict], batches: list[list[str]], per_batch: int = 8,
     """Compose outfits batch by batch. `existing` (already valid) looks are shown to the model as
     progress and count for duplicate detection. Returns (raw outfits, newly kept valid outfits).
     Raises llm.LLMError only if every batch failed, or at the first failure when `strict`.
+    Umbrellas are left out: the weather decides on those, not the outfit.
     `salt` asks again instead of using saved answers to the same questions."""
     facets_cfg, occasions_cfg = load_facets(), load_occasions()
     vocab = vocabulary(facets_cfg, occasions_cfg)
     bands = temperature_bands(facets_cfg)
     system = with_user_rules(render_system(vocab, facets_cfg, occasions_cfg, persona), rules)
+    garments = [g for g in garments if g.get("category") != "umbrella"]
     wardrobe = wardrobe_text(garments)
     schema = outfits_batch_schema([g["id"] for g in garments], vocab)
     cache = JsonCache("outfits", force=force)
@@ -145,6 +149,8 @@ def generate(garments: list[dict], batches: list[list[str]], per_batch: int = 8,
                 raise
             log.error("%s; skipping batch", e)
             last_error = e
+            if on_batch:
+                on_batch(i, len(batches))
             continue
         batch = data.get("outfits", []) if isinstance(data, dict) else []
         raw_all.extend(batch)

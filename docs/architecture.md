@@ -37,27 +37,67 @@ Looks are built only when you ask, or after an upload if one-stop upload is on.
 |---|---|---|
 | Build new looks | New and corrected pieces | Kept if still valid |
 | Build from everything | Every piece | Kept if still valid |
-| Start over | Every piece | Replaced, except favourites and planned days. Unchanged if the build fails |
+| Start over | Every piece | Replaced, except favourites, planned days and looks made by hand. Unchanged if the build fails |
 
 A build can be paused or stopped. Looks change only when it finishes, and finished AI answers are reused.
 
 The model proposes; code decides:
 
 - `validate_outfits.py`: complete, no duplicates, known tags, sensible layers.
-- `pairing.py`: leggings only for workouts, gym bottoms only with sporty shoes, no puffer vest with a dress, no cardigan over wide sleeves.
+- `warmth.py`: a look's temperature range reaches as high as its pieces allow (a tee with shorts: warm and hot).
+- `types.py`: the specific type of a piece (jeans, midi skirt, tote), from its name and type label and the word lists in `config/types.yaml`. No AI, so editing that file regroups the wardrobe at once. A type the user picked always wins.
+- Categories: top, bottom, dress, outerwear and shoes make a look; accessory, jewelry, bag and umbrella (`EXTRAS` in `common.py`) only finish one. Looks are never built around those, and two looks that differ only in them count as duplicates. Umbrellas aren't sent to the looks model.
+- `length` (cropped, regular, long) is a label for tops, used by the leggings rule. It is left out of what counts as a changed piece, so filling it in never asks for a rebuild.
+- `pairing.py`: leggings only for workouts, sporty bottoms only with sporty shoes, no cropped top with leggings, no sneakers, hiking boots or puffer vest with a dress, no cardigan over wide sleeves, one sweater or hoodie at a time, nothing but a cardigan or outerwear with a dress. Looks made before a rule are hidden, and dropped by the next build.
+
+The rules depend on the labels, so a label that contradicts a piece's name (a "sweater" in the base layer) is flagged for you to change or keep. A label you set yourself is never questioned.
+
+Each step of a build is one AI request around up to 8 pieces, and the last step is the analysis. While it runs, pieces can't be edited or deleted (the API answers 409); pausing or stopping unlocks them. Week and Lookbook stay usable.
 
 Correcting a piece re-checks its looks. Deleting one swaps in a recorded substitute, or removes the look.
 
-The analysis combines statistics with text from the model. Each purchase idea is tested by building looks with it, and dropped if it adds fewer than three.
+### Looks made by hand
+
+You can build a look yourself, or swap, add and remove pieces in one (`LookEditor.tsx`). It is saved with `handmade: true`. Changing an AI look saves your own version and leaves the original, unless you tick "Replace the original look" (then your version takes over its days and favourite mark; not possible during a build); from a day's page, your version goes on that day.
+
+- The rules above only warn (`pipeline/handmade.py`, `POST /api/outfits/check`). The picker lists good matches first, then everything else with what is odd about it.
+- Builds, Start over and label corrections never change, hide or drop these looks, and you can save or delete them while a build runs. If you delete a piece, the look stays without it, unless it was the only piece.
+- Temperature, style and other tags are worked out from the pieces' labels each time. You set the name, occasions and note.
+- The week can suggest a handmade look like any other, but not while something is missing (such as shoes) or without an occasion.
+
+### Analysis
+
+The analysis combines statistics with text from the model. Each purchase idea is tested by building looks with it, and dropped if it adds fewer than three. The model also writes a style profile (color, shape, fabric, dressiness and layering notes, plus combinations of pieces that work) and inspiration: styles to try with pieces you own, brands with a price level, and picture searches. Brands come from what the model knows and are not checked. Garment ids that don't exist are removed. If the model fails, the previous notes are kept.
+
+On the Wardrobe page, counts such as colors, styles and dressiness are worked out in the browser from the current labels, so they are right even when the notes are older.
 
 ## Weekly plan
 
 Built in the browser (`planner.ts`) for this week and the next, Monday first, weekdays only unless the weekend is included. Days that have passed keep the look they had (remembered per browser).
 
 - Each day needs a look for its occasion and its "feels like" temperature between 8:00 and 20:00.
-- A piece appears at most `weekly_limit` times a week (`config/wear_rules.yaml`).
+- A piece appears at most `weekly_limit` times a week; see below.
 - Locked and picked days are fixed; the rest are planned around them.
 - If nothing fits, the temperature or occasion is relaxed and the day says so. Otherwise it stays open, with the reason.
+
+### Wear limit
+
+There is no laundry tracking. Each piece belongs to a wear group (tops, jeans, shoes, ...) with a `weekly_limit` in `config/wear_rules.yaml`, and the planner counts how often the piece is planned from Monday to Sunday.
+
+| | Follows the limit |
+|---|---|
+| Weekly plan, Swap, Shuffle, "Something else" | Always |
+| "Wear today", "Add to a day", changing a look by hand for a planned day | Asks first if a piece would go over; the week then shows a warning |
+
+- Counting starts again each Monday, whatever day you do the laundry.
+- It counts planned looks, not what was really worn.
+- `wears_before_wash` and `laundry_weekdays` don't affect the plan. The analysis gives them to the model as a weekly check of whether there are enough clean clothes.
+
+### Laundry
+
+The Laundry tab (`web/src/lib/laundry.ts`) needs no AI. It uses `wears_before_wash` to estimate, for each kind of weather, how many days in a row the current looks last and how often to wash: when a load is full, at most every 14 days, and with a third of the stretch left. Jeans use the `jeans` group when the AI labelled them `bottoms`.
+
+### Saving and weather
 
 The plan is saved to the backend with a revision number, so devices don't overwrite each other.
 Weather comes from Open-Meteo, for your location, a city you pick, or the default in `config/preferences.yaml`.

@@ -27,6 +27,14 @@ Cormorant Garamond for headings, Inter for everything else. Colours are variable
 | Text | `#302d28` | `#eee9e0` |
 | Accent | `#5b6650` | `#9aa88a` |
 
+## Pages
+
+- **Week, Day, Lookbook**: what to wear, and every look to choose from.
+- **Wardrobe**, in four tabs. Collection opens with every piece as a small picture, sized to fit the screen, with search, sort and category filters; "Large" shows names. Analysis answers one question at a time: your style, inspiration, how you use it, what's missing. Laundry shows how often to wash. New looks is where looks are built.
+- **Settings**, in three tabs: AI models, Your style, Photos. Written rules stay folded until opened.
+
+A running build shows on every Wardrobe tab. A failed one leaves a dot on the New looks tab, so it doesn't push the pieces down.
+
 ## Layout
 
 Phone first: bottom tabs, one column, 44 px touch targets. On a desktop: top navigation, one column per day, filters at the side.

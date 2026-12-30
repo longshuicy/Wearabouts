@@ -196,6 +196,12 @@ def resume_looks(session: Session) -> bool:
     return _set_looks(session, ("held",), status="queued")
 
 
+def building_looks(session: Session) -> bool:
+    """A looks build is waiting or running. Pieces can't be changed or deleted meanwhile, since the
+    build works with them as they were when it started. A paused one reads them again on continuing."""
+    return session.exec(select(Job.id).where(Job.kind == "looks", Job.status.in_(ACTIVE)).limit(1)).first() is not None
+
+
 def stop_looks(session: Session) -> bool:
     return _set_looks(session, (*ACTIVE, "held"), status="stopped", finished_at=utcnow())
 
@@ -645,12 +651,12 @@ class Worker:
             n += 1
         return n
 
-    def _progress(self, job_id: int, text: str | None = None) -> None:
+    def _progress(self, job_id: int, text: str | None = None, plan: list[list[str]] | None = None) -> None:
         """Save how far a looks build is; raises Interrupted once it was paused or stopped."""
         with self.session() as s:
             job = s.get(Job, job_id)
             if text:
-                job.params = {**job.params, "progress": text}
+                job.params = {**job.params, "progress": text, **({"plan": plan} if plan is not None else {})}
                 s.add(job)
                 s.commit()
             if job.status != "running":
@@ -669,7 +675,7 @@ class Worker:
                 error = str(e)
         if inp is not None:
             try:
-                result = looks.run(inp, on_progress=lambda t=None: self._progress(job_id, t))
+                result = looks.run(inp, on_progress=lambda t=None, **kw: self._progress(job_id, t, **kw))
             except Interrupted:
                 return
             except (Exception, SystemExit) as e:
@@ -684,7 +690,7 @@ class Worker:
                 job.status, job.error = "failed", error
             else:
                 summary = looks.apply(s, result)
-                job.status, job.params = "done", {**job.params, "result": summary, "progress": None}
+                job.status, job.params = "done", {**job.params, "result": summary, "progress": None, "plan": None}
             job.finished_at = utcnow()
             s.add(job)
             s.commit()

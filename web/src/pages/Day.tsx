@@ -105,6 +105,7 @@ export default function Day() {
           kicker={kicker}
           heading="h2"
           to={`/outfit/${outfit.id}`}
+          editTo={day.past ? undefined : `/outfit/${outfit.id}/edit?day=${date}&`}
           below={
             <>
               <div className="row gap-12">
@@ -140,6 +141,7 @@ export default function Day() {
           <p className="body">{day.reason}</p>
           <div className="row gap-8 wrap">
             <Link className="btn btn-outline" to="/lookbook">Browse the Lookbook</Link>
+            {!day.past && <Link className="btn btn-outline" to={`/look/new?day=${date}`}>Build a look</Link>}
             {!day.past && <button className="btn btn-ghost" onClick={() => setSheet(true)}>Change occasion</button>}
           </div>
         </div>

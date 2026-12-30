@@ -1,6 +1,6 @@
 // The shapes the backend returns.
 
-export type Category = "top" | "bottom" | "dress" | "outerwear" | "shoes" | "accessory";
+export type Category = "top" | "bottom" | "dress" | "outerwear" | "shoes" | "accessory" | "jewelry" | "bag" | "umbrella";
 
 export interface GarmentColor {
   name: string;
@@ -13,6 +13,8 @@ export interface Garment {
   name: string;
   category: Category;
   subcategory: string;
+  /** backend: the specific type, from config/types.yaml; null when nothing fits */
+  type?: string | null;
   wear_group: string;
   colors: GarmentColor[];
   pattern: string;
@@ -20,11 +22,15 @@ export interface Garment {
   silhouette: string;
   /** wide: too full to go under a cardigan */
   sleeves?: "sleeveless" | "short" | "long" | "wide" | null;
+  /** of a top; cropped ones don't go with leggings */
+  length?: "cropped" | "regular" | "long" | null;
   styles: string[];
   formality: number;
   warmth: number;
   seasons: string[];
   layer: "base" | "mid" | "outer";
+  /** backend: a label that contradicts the piece's name, and the value that would fit */
+  label_check?: { field: "category" | "layer"; sounds_like: string; value: string } | null;
   occasions: string[];
   material?: string;
   comfort?: number;
@@ -86,6 +92,14 @@ export interface Outfit {
   note: string;
   /** has leggings: never borrowed for a related occasion */
   workout_only?: boolean;
+  /** made or changed by the user; never dropped by a build */
+  handmade?: boolean;
+  /** handmade: the look it was edited from, which may be gone */
+  based_on?: string | null;
+  /** handmade: what is missing or doesn't go together */
+  problems?: string[];
+  /** handmade: false when something is missing, so it is never planned by itself */
+  complete?: boolean;
 }
 
 export interface Analysis {
@@ -96,7 +110,22 @@ export interface Analysis {
     by_category: Record<string, number>;
     colors: GarmentColor[];
   };
-  style_dna: { summary: string; silhouettes: string[]; aesthetics: string[] };
+  stale?: boolean;
+  computed_at?: string;
+  style_dna: {
+    /** the rest is missing in analyses made without AI or before these existed */
+    headline?: string;
+    summary: string;
+    silhouettes: string[];
+    aesthetics: string[];
+    traits?: { aspect: string; note: string }[];
+    formulas?: { name: string; garments: string[]; note: string }[];
+  };
+  inspiration?: {
+    styles: { name: string; why: string; try_it: string; garments: string[] }[];
+    brands: { name: string; price: string; known_for: string; why: string }[];
+    searches: string[];
+  } | null;
   heavy_lifters: { garment: string; outfits: number; note: string }[];
   forgotten: { garment: string; outfits: number; note: string }[];
   redundant: { garments: string[]; note: string }[];
@@ -134,6 +163,8 @@ export interface AppConfig {
     day_hours: [number, number];
   };
   occasions: Occasion[];
+  /** the specific types of each category, in the order to show them */
+  types: Record<string, string[]>;
   wear_groups: Record<string, WearGroup>;
   default_group_by_category: Record<string, string>;
   preferences: {

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { garmentImage } from "../data/WardrobeProvider";
+import { isExtra } from "../data/categories";
 import type { Garment } from "../data/types";
 
 // Asymmetric flat-lay composition. Photos when the pipeline has them; otherwise a flat
@@ -15,6 +16,9 @@ const SHAPES: Record<string, string> = {
   dress: "M40 4 L44 4 L46 14 L54 14 L56 4 L60 4 L62 28 L82 94 L18 94 L38 28 Z",
   shoe: "M8 60 L8 42 Q20 42 28 50 Q44 60 70 62 Q92 64 92 76 L92 80 L8 80 Z",
   bag: "M22 40 L78 40 L84 90 L16 90 Z M38 40 Q38 18 50 18 Q62 18 62 40",
+  umbrella: "M4 50 Q8 10 50 8 Q92 10 96 50 Q84 42 73 50 Q62 42 52 50 L52 86 Q52 96 43 96 Q34 96 34 86 L38 86 Q38 92 43 92 Q48 92 48 86 L48 50 Q38 42 27 50 Q16 42 4 50 Z",
+  ring: "M50 14 A36 36 0 1 1 49.9 14 Z M50 24 A26 26 0 1 0 50.1 24 Z",
+  scarf: "M30 6 Q50 18 70 6 L74 26 L62 32 L66 94 L48 94 L46 34 L26 26 Z",
 };
 
 function shapeFor(g: Garment): string {
@@ -22,7 +26,10 @@ function shapeFor(g: Garment): string {
   if (g.category === "outerwear") return SHAPES.coat;
   if (g.category === "dress") return SHAPES.dress;
   if (g.category === "shoes") return SHAPES.shoe;
-  if (g.category === "accessory") return SHAPES.bag;
+  if (g.category === "accessory") return SHAPES.scarf;
+  if (g.category === "bag") return SHAPES.bag;
+  if (g.category === "jewelry") return SHAPES.ring;
+  if (g.category === "umbrella") return SHAPES.umbrella;
   if (g.category === "bottom") return /skirt/.test(sub) ? SHAPES.skirt : SHAPES.trousers;
   if (/shirt|blouse|oxford/.test(sub) && !/t-?shirt/.test(sub)) return SHAPES.shirt;
   if (/sweater|knit|cardigan|jumper|hoodie|sweatshirt/.test(sub)) return SHAPES.knit;
@@ -75,8 +82,11 @@ function lengthOf(g: Garment): number {
       return 0;
   }
 }
-/** Longest side of a pair of shoes or an accessory. */
+/** Longest side of a pair of shoes, a bag and so on. Jewelry is drawn larger than life, to be seen. */
 function longestOf(g: Garment): number {
+  if (g.category === "jewelry") return 18;
+  if (g.category === "umbrella") return 55;
+  if (g.category === "bag") return has(g, /backpack|tote/) ? 42 : has(g, /clutch|crossbody/) ? 26 : 32;
   if (g.category !== "shoes") return 32;
   return has(g, /riding|knee|tall/) ? 46 : 29;
 }
@@ -262,7 +272,7 @@ function looseness(boxes: Box[]): number {
   let hidden = 0;
   boxes.forEach((b, k) => {
     const own = b.w * b.body * b.h;
-    const small = b.g.category === "shoes" || b.g.category === "accessory";
+    const small = b.g.category === "shoes" || isExtra(b.g);
     boxes.forEach((o, j) => {
       if (o.z <= b.z) return;
       // Shoes and accessories stay clear of the clothes; clothes may overlap by about a third.
@@ -367,7 +377,7 @@ function arrange(items: Garment[], shapeOf: (g: Garment) => Shape, roll: () => n
   }
 
   // Shoes and accessories take the room that is left, on the side away from the bottom.
-  const small = items.filter((g) => g.category === "shoes" || g.category === "accessory")
+  const small = items.filter((g) => g.category === "shoes" || isExtra(g) || (g.category === "bottom" && g !== bottom))
     .sort((a, b) => Number(b.category === "shoes") - Number(a.category === "shoes"));
   small.forEach((g, i) => {
     const b = box(g, 40 + i, side * (g.category === "shoes" ? tilt(-16, -6) : tilt(6, 16)));
@@ -382,7 +392,7 @@ function arrange(items: Garment[], shapeOf: (g: Garment) => Shape, roll: () => n
 }
 
 export function FlatLay({ garments, small = false, label }: { garments: Garment[]; small?: boolean; label: string }) {
-  const items = garments.slice(0, 6);
+  const items = garments.slice(0, 10);
   // Measured on the small pictures, which load fast; both sizes have the same proportions.
   const srcs = items.map((g) => garmentImage(g, true)).filter((s): s is string => !!s);
   const [frame, near] = useNear();

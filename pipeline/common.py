@@ -35,9 +35,11 @@ def _load_dotenv(path: Path) -> None:
 _load_dotenv(ROOT / ".env")
 
 DATA_VERSION = 1
-CATEGORIES = ["top", "bottom", "dress", "outerwear", "shoes", "accessory"]
+EXTRAS = ["accessory", "jewelry", "bag", "umbrella"]  # finish a look; it is complete without them
+CATEGORIES = ["top", "bottom", "dress", "outerwear", "shoes", *EXTRAS]
 LAYERS = ["base", "mid", "outer"]
 SLEEVES = ["sleeveless", "short", "long", "wide"]  # wide: too full to go under a cardigan
+LENGTHS = ["cropped", "regular", "long"]  # of a top: ends at the waist, at the hips, below them
 SEASONS = ["spring", "summer", "fall", "winter"]
 
 
@@ -194,7 +196,7 @@ def temperature_bands(facets_cfg: dict | None = None) -> dict[str, tuple[float, 
 def garment_summary(g: dict) -> dict:
     """Compact garment description for LLM prompts (stable key order)."""
     keys = [
-        "id", "name", "category", "subcategory", "colors", "pattern", "texture", "silhouette", "sleeves",
+        "id", "name", "category", "subcategory", "colors", "pattern", "texture", "silhouette", "sleeves", "length",
         "styles", "formality", "warmth", "seasons", "layer", "occasions", "material", "comfort",
     ]
     out = {}

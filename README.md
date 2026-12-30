@@ -1,17 +1,18 @@
 # Wearabouts
 
 Plan outfits from the clothes you already own. Add phone photos of your clothes and get a lookbook, a
-weekly plan that follows the weather, and an audit of your wardrobe.
+weekly plan that follows the weather, and an analysis of your wardrobe.
 
 It runs on your own computer, for one user. Photos are cut out locally; AI steps use your own API keys.
 
 ## Features
 
-- **Wardrobe**: one photo per piece. The background is removed and AI fills in the labels; your corrections always win.
-- **Looks**: AI composes outfits, and fixed rules check them (complete, right for the temperature, no odd pairings).
-- **Week and Day**: a plan for this week and the next from your routine and the forecast. Lock, swap or shuffle.
+- **Wardrobe**: one photo per piece. The background is removed and AI fills in the labels; your corrections always win. Search, sort, or see everything at once.
+- **Looks**: AI composes outfits, and fixed rules check them (complete, right for the temperature, no odd pairings). Swap, add or remove pieces, or build a look yourself.
+- **Week and Day**: a plan for this week and the next from your routine and the forecast. Lock, swap or shuffle. A [wear limit](docs/architecture.md#wear-limit) keeps pieces from repeating too often.
 - **Lookbook**: filter looks by occasion, temperature, weather, style and more.
-- **Audit**: what you use most, what you rarely wear, gaps, and what would be worth adding.
+- **Analysis**: your style in detail, styles and brands for inspiration, what you use most and least, gaps, and what would be worth adding.
+- **Laundry**: how often to wash in each kind of weather, and how long your looks would last.
 - **Your stylist**: add your own taste and rules in Settings.
 - **AI enhancement** (optional, paid): tidies wrinkles and lighting. The original cut-out is kept.
 

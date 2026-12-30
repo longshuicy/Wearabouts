@@ -1,19 +1,22 @@
 import { useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
+import { CATEGORIES, MAX_PIECES, typeOf } from "../data/categories";
 import { useWardrobe } from "../data/WardrobeProvider";
 import type { Outfit } from "../data/types";
 import { capitalize } from "../lib/dates";
 import { FlatLay, GarmentArt } from "./FlatLay";
 import { GarmentSheet } from "./GarmentSheet";
 
-/** One look, shown large: picture, name and note, its pieces (click one to edit it) and
+/** One look, shown large: picture, name and note, its pieces (click one to edit its labels; swap, remove or add with the buttons) and
  * substitutions. The Day page and the look's own page both use it and add their own buttons. */
-export function LookView({ outfit: o, kicker, heading: Heading = "h1", to, below, children }: {
+export function LookView({ outfit: o, kicker, heading: Heading = "h1", to, editTo, below, children }: {
   outfit: Outfit;
   kicker: string;
   heading?: "h1" | "h2";
   /** makes the name a link */
   to?: string;
+  /** the look editor, with a "?" at the end; none when the look can't be changed */
+  editTo?: string;
   /** right under the note */
   below?: ReactNode;
   /** the buttons at the end */
@@ -40,22 +43,34 @@ export function LookView({ outfit: o, kicker, heading: Heading = "h1", to, below
         <section className="stack-8">
           <span className="eyebrow accent">{kicker}</span>
           <Heading className="serif page-title look-title">{to ? <Link to={to}>{o.name}</Link> : o.name}</Heading>
-          <p className="body">{o.note}</p>
+          {o.note && <p className="body">{o.note}</p>}
           {below}
         </section>
 
         <section>
           <h3 className="eyebrow list-head">In this look</h3>
+          {!!o.problems?.length && <p className="small notice">{capitalize(o.problems.join("; "))}.</p>}
           {pieces.map((g) => (
-            <button key={g.id} type="button" className="garment-row" aria-haspopup="dialog" aria-label={`Edit ${g.name}`} onClick={() => setEditId(g.id)}>
+            <div key={g.id} className="look-piece">
+            <button type="button" className="garment-row" aria-haspopup="dialog" aria-label={`Edit ${g.name}`} onClick={() => setEditId(g.id)}>
               <div className="garment-thumb"><GarmentArt g={g} small /></div>
               <div className="stack-2">
                 <span className="garment-name">{g.name}</span>
-                <span className="muted small">{capitalize(g.subcategory)}{g.colors[0] ? ` · ${g.colors[0].name}` : ""}</span>
+                <span className="muted small">{typeOf(g)}{g.colors[0] ? ` · ${g.colors[0].name}` : ""}</span>
               </div>
-              <span className="garment-edit small" aria-hidden="true">Edit</span>
+              <span className="garment-edit small" aria-hidden="true">Labels</span>
             </button>
+            {editTo && <Link className="pill pill-sm" to={`${editTo}swap=${encodeURIComponent(g.id)}`} aria-label={`Swap ${g.name}`}>Swap</Link>}
+            {editTo && <Link className="pill pill-sm pill-round" to={`${editTo}remove=${encodeURIComponent(g.id)}`} aria-label={`Remove ${g.name}`} title="Remove">−</Link>}
+            </div>
           ))}
+          {editTo && pieces.length < MAX_PIECES && (
+            <div className="pill-row add-pieces" role="group" aria-label="Add a piece">
+              {CATEGORIES.filter((c) => data.garments.some((g) => g.category === c.id)).map((c) => (
+                <Link key={c.id} className="pill pill-sm" to={`${editTo}add=${c.id}`}>+ {c.one}</Link>
+              ))}
+            </div>
+          )}
         </section>
 
         {swaps.length > 0 && (

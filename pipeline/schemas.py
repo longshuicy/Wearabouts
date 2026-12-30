@@ -10,7 +10,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from .common import CATEGORIES, LAYERS, SEASONS, SLEEVES
+from .common import CATEGORIES, LAYERS, LENGTHS, SEASONS, SLEEVES
 
 HEX_RE = re.compile(r"^#?([0-9a-fA-F]{6}|[0-9a-fA-F]{3})$")
 
@@ -59,6 +59,7 @@ def garment_schema(styles: list[str], occasions: list[str]) -> dict:
         "texture": {"type": "string"},
         "silhouette": {"type": "string"},
         "sleeves": _str_enum([*SLEEVES, "none"]),
+        "length": _str_enum([*LENGTHS, "none"]),
         "styles": _arr(_str_enum(styles)),
         "formality": {"type": "integer", "description": "1 casual … 5 formal"},
         "warmth": {"type": "integer", "description": "1 light … 5 very warm"},
@@ -133,6 +134,7 @@ def normalize_garment(raw: dict, styles: list[str], occasions: list[str]) -> dic
     raw = raw if isinstance(raw, dict) else {}
     cat = str(raw.get("category") or "").strip().lower()
     layer = str(raw.get("layer") or "").strip().lower()
+    length = str(raw.get("length") or "").strip().lower()
     sleeves = str(raw.get("sleeves") or "").strip().lower()
     out = {
         "name": str(raw.get("name") or "").strip() or None,
@@ -143,6 +145,7 @@ def normalize_garment(raw: dict, styles: list[str], occasions: list[str]) -> dic
         "texture": (str(raw.get("texture")).strip().lower() or None) if raw.get("texture") else None,
         "silhouette": (str(raw.get("silhouette")).strip().lower() or None) if raw.get("silhouette") else None,
         "sleeves": sleeves if sleeves in SLEEVES else None,
+        "length": length if length in LENGTHS and cat == "top" else None,
         "styles": _str_list(raw.get("styles"), styles),
         "formality": _clamp_int(raw.get("formality"), 1, 5, 2),
         "warmth": _clamp_int(raw.get("warmth"), 1, 5, 2),

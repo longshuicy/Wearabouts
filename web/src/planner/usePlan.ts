@@ -4,17 +4,38 @@ import { addDays, isWeekend, mondayOf, todayKey } from "../lib/dates";
 import { readJson, writeJson } from "../lib/storage";
 import { useStore } from "../store/store";
 import { useForecast } from "../weather/ForecastProvider";
-import { plan, type Plan } from "./planner";
+import type { Outfit } from "../data/types";
+import { plan, wearConflicts, type Plan, type WearConflict } from "./planner";
 
 // date → the look that day had, for this week up to today. Kept in this browser only: it is noted
 // without the user doing anything, so saving it with the plan would clash with their real changes.
 const SHOWN_KEY = "wearabouts:shown";
+
+/** A look was replaced: days gone by that had it show the new one. */
+export function replaceShown(outfit: string, by: string) {
+  const shown = readJson<Record<string, string>>(SHOWN_KEY) ?? {};
+  writeJson(SHOWN_KEY, Object.fromEntries(Object.entries(shown).map(([d, o]) => [d, o === outfit ? by : o])));
+}
 
 /** Monday of the current week; the next one when only a weekend that isn't planned is left. */
 export function useThisMonday(): string {
   const { state } = useStore();
   const today = todayKey();
   return addDays(mondayOf(today), !state.weekend && isWeekend(today) ? 7 : 0);
+}
+
+/** Which pieces would go over their weekly limit if this look were put on this day. */
+export function useWearConflicts(): (date: string, outfit: Outfit) => WearConflict[] {
+  const { data } = useWardrobe();
+  const { state } = useStore();
+  return (date, outfit) => {
+    if (!data?.config) return [];
+    const today = todayKey();
+    const gone = Object.entries(readJson<Record<string, string>>(SHOWN_KEY) ?? {}).filter(([d]) => d < today);
+    const chosen = Object.fromEntries(
+      Object.entries({ ...Object.fromEntries(gone), ...state.picks, ...state.locks }).filter(([d]) => state.weekend || !isWeekend(d)));
+    return wearConflicts(date, outfit, chosen, data.outfitById, data.garmentById, data.config);
+  };
 }
 
 /** The plan for this week or the next. */

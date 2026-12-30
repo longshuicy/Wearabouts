@@ -1,49 +1,28 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useAiConfirm, type AiJob } from "./AiConfirm";
+import { useBuild } from "../data/BuildProvider";
+import { isExtra } from "../data/categories";
 import { useWardrobe } from "../data/WardrobeProvider";
 import { api, type LooksPending } from "../lib/api";
 
 // "Build new looks": by hand here, or by itself after an upload when one-stop is on in Settings. Shows what it would build, runs it in
 // the background, and reloads the wardrobe when it's done.
 
-const POLL_MS = 2000;
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 // Matches the backend: one request per 8 pieces, 4 to 8 looks each (looks.py).
 const maxNewLooks = (pieces: number) => Math.ceil(pieces / 8) * Math.max(4, Math.min(8, 2 * pieces));
 
-export function LooksPanel() {
-  const { data, reload } = useWardrobe();
-  const [p, setP] = useState<LooksPending | null>(null);
-  const [error, setError] = useState<string | null>(null);
+/** `slim`: one line while there is nothing to follow. */
+export function LooksPanel({ slim = false }: { slim?: boolean }) {
+  const { data } = useWardrobe();
+  const { pending: p, setPending: setP, error: loadError, active, held, locked, step: at } = useBuild();
+  const [failed, setError] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
   const confirmAi = useAiConfirm();
-  const lastJob = useRef<string | null>(null);
-
-  const load = useCallback(() => {
-    api.looksPending().then(setP, (e) => setError(e instanceof Error ? e.message : String(e)));
-  }, []);
-
-  // Re-read whenever the wardrobe changes (uploads, corrections, deletes).
-  useEffect(load, [load, data]);
-
-  const active = p?.job && (p.job.status === "queued" || p.job.status === "running");
-  const held = p?.job?.status === "held"; // paused
+  const error = failed ?? loadError;
   const busy = active || held;
-  const polling = active || p?.due;
-  useEffect(() => {
-    if (!polling) return;
-    const t = setInterval(load, POLL_MS);
-    return () => clearInterval(t);
-  }, [polling, load]);
-
-  // A build just finished: bring in the new looks and analysis.
-  useEffect(() => {
-    const key = p?.job ? `${p.job.id}:${p.job.status}` : null;
-    if (lastJob.current && key !== lastJob.current && p?.job && !busy) void reload();
-    lastJob.current = key;
-  }, [p, busy, reload]);
 
   async function start(title: string, action: string, job: AiJob, fn: () => Promise<LooksPending>, note?: string) {
     if (await confirmAi(title, action, [job], note)) await send(fn);
@@ -76,29 +55,29 @@ export function LooksPanel() {
       { task: "looks", text: `Build up to ${maxNewLooks(pieces)} looks from all ${pieces} pieces (${Math.ceil(pieces / 8)} requests), then update your wardrobe analysis` },
       () => api.refreshLooks("replace"),
       `${plural(now.replaceable, "look")} will be replaced once the new ones are ready. ${
-        kept ? `${plural(kept, "favourite or planned look")} ${kept === 1 ? "stays" : "stay"}. ` : ""
+        kept ? `${plural(kept, "favourite, planned or handmade look")} ${kept === 1 ? "stays" : "stay"}. ` : ""
       }This can't be undone, but if the build fails, your looks stay as they are.`,
     );
   }
 
   if (!p) return error ? <p className="notice" role="alert">{error}</p> : null;
 
-  // Looks are built around new or corrected pieces; accessories only join looks built for others.
-  const accessories = new Set(data?.garments.filter((g) => g.category === "accessory").map((g) => g.id));
+  // Looks are built around new or corrected pieces; accessories, bags and jewelry only join looks built for others.
+  const accessories = new Set(data?.garments.filter((g) => isExtra(g)).map((g) => g.id));
   const fresh = p.new.filter((id) => !accessories.has(id)).length;
   const corrected = p.changed.filter((id) => !accessories.has(id)).length;
   const count = fresh + corrected;
   const todo = count > 0;
   const pieces = [fresh && plural(fresh, "new piece"), corrected && plural(corrected, "corrected piece")].filter(Boolean).join(" and ");
   const most = maxNewLooks(count);
-  const all = data?.garments.filter((g) => g.status === "ready" && g.category && g.category !== "accessory").length ?? 0;
-  const [done, steps] = (p.job?.progress ?? "").split("/").map(Number); // NaN when only the analysis is left
-  const step = steps ? ` (step ${done} of ${steps})` : "";
+  const all = data?.garments.filter((g) => g.status === "ready" && g.category && !isExtra(g)).length ?? 0;
+  const step = at ? ` (step ${at.now} of ${at.of})` : "";
+  const last = at && at.now === at.of;
   const working =
-    p.job?.kind === "analysis" || p.job?.progress === "analysis" ? "Updating your wardrobe analysis…" : `Building new looks${step}…`;
+    p.job?.kind === "analysis" || p.job?.progress === "analysis" || last ? `Updating your wardrobe analysis${step}…` : `Building new looks${step}…`;
 
   return (
-    <section className="looks-panel stack-8 audit-wide" aria-live="polite">
+    <section className={`looks-panel stack-8 ${slim ? "is-slim" : ""}`} aria-live="polite">
       <div className="row-between">
         <div className="stack-2">
           <strong className="small">New looks</strong>
@@ -111,7 +90,7 @@ export function LooksPanel() {
                 ? "New looks will be built by themselves once your photos are done."
               : todo
                 ? `Ready to build looks from ${pieces}. Your current looks stay unless they no longer work.`
-                : `No new pieces. Add clothes or shoes, or build from everything again, for example after changing your stylist in Settings.${p.analysis_stale ? " Your wardrobe analysis is out of date." : ""}`}
+                : `Every piece has been used to build looks.${p.analysis_stale ? " Your wardrobe analysis is out of date." : ""}`}
           </span>
         </div>
         <div className="chips">
@@ -121,7 +100,7 @@ export function LooksPanel() {
                 start(
                   "Continue building?",
                   "Continue",
-                  { task: "looks", text: steps ? `The remaining ${plural(steps - done, "step")}, ending with your wardrobe analysis` : "Finish the wardrobe analysis" },
+                  { task: "looks", text: at && !last ? `The remaining ${plural(at.of - at.now + 1, "step")}, ending with your wardrobe analysis` : "Finish the wardrobe analysis" },
                   () => api.controlLooks("resume"),
                   "Finished requests are reused, unless you changed pieces, favourites or planned days meanwhile.",
                 )
@@ -131,7 +110,7 @@ export function LooksPanel() {
           )}
           {busy && <button className="pill pill-sm" disabled={starting} onClick={() => void send(() => api.controlLooks("stop"))}>Stop</button>}
           {!busy && !todo && p.analysis_stale && (
-            <button className="pill pill-sm" disabled={starting} onClick={() =>
+            <button className="pill pill-sm" disabled={!p.model || starting} onClick={() =>
                 start("Update your wardrobe analysis?", "Update analysis", { task: "looks", text: "Rewrite the wardrobe analysis (several requests)" }, api.refreshAnalysis)
               }>
               Update analysis
@@ -168,6 +147,25 @@ export function LooksPanel() {
           </button>}
         </div>
       </div>
+      {busy && at && (
+        <>
+          <p className="small">
+            {last ? "Every look is made. The last step updates your wardrobe analysis." : <>Building looks around: <span className="muted">{at.steps[at.now - 1]}</span></>}
+          </p>
+          <details className="build-steps">
+            <summary className="small">All {at.of} steps</summary>
+            <p className="small muted">Each step is one AI request for up to 8 pieces. It combines them with anything else you own.</p>
+            <ol className="small">
+              {at.steps.map((text, i) => (
+                <li key={i} className={i + 1 < at.now ? "is-done" : i + 1 === at.now ? "is-now" : ""} aria-current={i + 1 === at.now ? "step" : undefined}>
+                  {text}{i + 1 < at.now && " ✓"}
+                </li>
+              ))}
+            </ol>
+          </details>
+        </>
+      )}
+      {locked && <p className="small muted">Your pieces can't be edited or deleted until it finishes. Pause or stop it to change one.</p>}
       {!p.model && (
         <p className="small muted">
           Choose a looks model in <Link to="/settings">Settings</Link> to build new looks.

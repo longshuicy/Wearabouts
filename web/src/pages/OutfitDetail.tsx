@@ -1,23 +1,32 @@
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { BackIcon, HeartIcon } from "../components/Icons";
+import { ConfirmDialog } from "../components/ConfirmDialog";
 import { LookView } from "../components/LookView";
+import { times } from "../components/WearLimits";
 import { useUnits } from "../components/WeatherLine";
 import { useWardrobe } from "../data/WardrobeProvider";
 import { capitalize, nextDays, parseKey, todayKey } from "../lib/dates";
 import { deg } from "../lib/units";
-import { occasionLabel } from "../planner/planner";
+import { listDays, occasionLabel, type WearConflict } from "../planner/planner";
+import { api } from "../lib/api";
+import { useWearConflicts } from "../planner/usePlan";
 import { useStore } from "../store/store";
 
 // Outfit detail: composition, garments, note, substitutions, and what to do with it.
 export default function OutfitDetail() {
   const { id } = useParams();
-  const { data } = useWardrobe();
+  const { data, reload } = useWardrobe();
   const units = useUnits();
   const { state, dispatch } = useStore();
   const navigate = useNavigate();
   const [picker, setPicker] = useState(false);
   const [added, setAdded] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const conflictsOn = useWearConflicts();
+  // Waiting for a yes, because a piece would go over its weekly limit.
+  const [asking, setAsking] = useState<{ conflicts: WearConflict[]; date: string; go: () => void } | null>(null);
 
   if (!data?.config) return <p className="page loading">Finding that look…</p>;
   const o = id ? data.outfitById.get(id) : undefined;
@@ -29,7 +38,9 @@ export default function OutfitDetail() {
     );
 
   const fav = state.favourites.includes(o.id);
+  const original = o.based_on ? data.outfitById.get(o.based_on) : undefined;
   const kicker = [
+    o.handmade && "Made by you",
     o.facets.occasion?.[0] && occasionLabel(data.config, o.facets.occasion[0]),
     `${deg(o.temp_c[0], units)}–${deg(o.temp_c[1], units)}`,
     o.facets.effort?.[0] && capitalize(o.facets.effort[0].replace(/-/g, " ")),
@@ -39,14 +50,34 @@ export default function OutfitDetail() {
   (o.facets.occasion ?? []).slice(0, 1).forEach((v) => similar.append("f", `occasion:${v}`));
   (o.facets.temperature ?? []).forEach((v) => similar.append("f", `temperature:${v}`));
 
-  const wearToday = () => {
-    dispatch({ type: "pick", date: todayKey(), outfit: o.id });
-    navigate(`/day/${todayKey()}`);
+  const checked = (date: string, go: () => void) => {
+    const conflicts = conflictsOn(date, o);
+    if (conflicts.length) setAsking({ conflicts, date, go });
+    else go();
   };
-  const addTo = (date: string) => {
-    dispatch({ type: "lock", date, outfit: o.id });
-    setPicker(false);
-    setAdded(date);
+  const wearToday = () =>
+    checked(todayKey(), () => {
+      dispatch({ type: "pick", date: todayKey(), outfit: o.id });
+      navigate(`/day/${todayKey()}`);
+    });
+  const addTo = (date: string) =>
+    checked(date, () => {
+      dispatch({ type: "lock", date, outfit: o.id });
+      setPicker(false);
+      setAdded(date);
+    });
+
+  const remove = async (ok: boolean) => {
+    setDeleting(false);
+    if (!ok) return;
+    try {
+      await api.removeLook(o.id);
+    } catch (e) {
+      return setError(e instanceof Error ? e.message : String(e));
+    }
+    dispatch({ type: "forget", outfit: o.id });
+    navigate("/lookbook", { replace: true });
+    await reload();
   };
 
   return (
@@ -60,7 +91,12 @@ export default function OutfitDetail() {
         </button>
       </div>
 
-      <LookView outfit={o} kicker={kicker}>
+      <LookView
+        outfit={o}
+        kicker={kicker}
+        editTo={`/outfit/${o.id}/edit?`}
+        below={original && <p className="small muted">Your version of <Link to={`/outfit/${original.id}`}>{original.name}</Link></p>}
+      >
         <div className="stack-8">
           <button className="btn btn-primary btn-lg" onClick={wearToday}>Wear today</button>
           <div className="two-up">
@@ -79,8 +115,36 @@ export default function OutfitDetail() {
               ))}
             </div>
           )}
+          {error && <p className="notice" role="alert">{error}</p>}
+          {o.handmade && (
+            <div className="row-between">
+              <Link className="text-link" to={`/outfit/${o.id}/edit`}>Edit name and occasions</Link>
+              <button className="text-btn danger" onClick={() => setDeleting(true)}>Delete this look</button>
+            </div>
+          )}
         </div>
       </LookView>
+      {deleting && (
+        <ConfirmDialog title="Delete this look?" action="Delete" danger onAnswer={(ok) => void remove(ok)}>
+          <p className="small"><strong>{o.name}</strong> will be deleted, and taken off any day it’s on. Your pieces stay. This can't be undone.</p>
+        </ConfirmDialog>
+      )}
+      {asking && (
+        <ConfirmDialog
+          title="Over the wear limit"
+          action="Add it anyway"
+          onAnswer={(ok) => {
+            setAsking(null);
+            if (ok) asking.go();
+          }}
+        >
+          {asking.conflicts.map((c) => (
+            <p key={c.garment.id} className="small">
+              <strong>{c.garment.name}</strong> is already on {listDays(c.dates.filter((d) => d !== asking.date))} that week. Its limit is {times(c.limit)}.
+            </p>
+          ))}
+        </ConfirmDialog>
+      )}
     </div>
   );
 }

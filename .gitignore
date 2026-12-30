@@ -37,3 +37,5 @@ web/dist/
 
 # Backend data: database, original photos, processed images, AI caches
 data/
+# ...but not the website code of the same name
+!web/src/data/

@@ -197,8 +197,44 @@ def test_failed_refresh_keeps_the_looks(env, fake_models, monkeypatch):
     assert outfit_ids(c) == ["o1", "o2"] and sorted(p["new"]) == ["s2", "t2"]
 
 
+def test_pieces_are_locked_while_looks_are_built(env, fake_models, monkeypatch):
+    c, app = env
+    set_looks_model(c)
+    c.post("/api/outfits/generate")
+    assert c.delete("/api/garments/t2").status_code == 409
+    assert c.delete("/api/outfits/o1").status_code == 409
+    assert c.patch("/api/garments/t2", json={"fields": {"warmth": 2}}).status_code == 409
+    assert c.post("/api/garments/t2/reprocess?stage=image").status_code == 409
+    assert c.patch("/api/garments/t2", json={"reviewed": False}).status_code == 200  # looks don't depend on it
+    c.post("/api/looks/pause")
+    assert c.patch("/api/garments/t2", json={"fields": {"warmth": 2}}).status_code == 200
+    c.post("/api/looks/resume")
+    assert c.delete("/api/garments/t2").status_code == 409
+    c.post("/api/looks/stop")
+    assert c.delete("/api/garments/t2").status_code == 200
+
+
+def test_a_build_says_what_each_step_is_about(env, fake_models, monkeypatch):
+    c, app = env
+    set_looks_model(c)
+    real, seen = gen_mod.generate, []
+
+    def generate(*a, **k):
+        seen.append(c.get("/api/looks/pending").json()["job"])
+        return real(*a, **k)
+
+    monkeypatch.setattr(gen_mod, "generate", generate)
+    c.post("/api/outfits/generate?replace=true")
+    run_jobs(app)
+    assert seen[0]["progress"] == "0/2" and seen[0]["replace"] is True
+    assert [sorted(step) for step in seen[0]["plan"]] == [sorted(PIECES)]
+    job = c.get("/api/looks/pending").json()["job"]
+    assert job["progress"] is None and job["plan"] is None
+
+
 def test_pieces_deleted_during_a_refresh_are_not_brought_back(env, fake_models, monkeypatch):
     c, app = env
+    monkeypatch.setattr("backend.jobs.building_looks", lambda session: False)  # as if just before the lock
     set_looks_model(c)
     real_run = __import__("backend.looks", fromlist=["run"]).run
 
@@ -358,3 +394,22 @@ def test_pause_then_continue_during_one_request_still_finishes(env, fake_models,
     interrupt(c, monkeypatch, "pause", "resume")
     c.post("/api/outfits/generate?replace=true")
     assert run_jobs(app) == 2 and outfit_ids(c) == ["fresh"]
+
+
+def test_a_failed_analysis_keeps_the_old_notes(env, fake_models, monkeypatch):
+    c, app = env
+    set_looks_model(c)
+    c.post("/api/analysis/refresh")
+    run_jobs(app)
+    monkeypatch.setattr(analyze_mod, "analyze", lambda *a: {"style_dna": {"summary": "counted"}, "failed": "lumen 503"})
+
+    c.post("/api/analysis/refresh")
+    run_jobs(app)
+    assert c.get("/api/analysis").json()["style_dna"]["summary"] == "fake"
+    job = c.get("/api/looks/pending").json()["job"]
+    assert job["status"] == "failed" and "lumen 503" in job["error"]
+
+    c.post("/api/outfits/generate")  # the looks are still added, and the old notes marked out of date
+    run_jobs(app)
+    a = c.get("/api/analysis").json()
+    assert "fresh" in outfit_ids(c) and a["style_dna"]["summary"] == "fake" and a["stale"] is True

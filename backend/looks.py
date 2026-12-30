@@ -19,7 +19,9 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import timedelta
 from typing import Any
+from uuid import uuid4
 
+from sqlalchemy import func, update
 from sqlmodel import Session, delete, select
 
 from pipeline.common import garment_summary, hash_inputs, temperature_bands, vocabulary
@@ -48,7 +50,9 @@ def save_looks_state(session: Session, value: dict[str, Any]) -> None:
 
 
 def signature(g: dict) -> str:
-    return hash_inputs("looks-v1", garment_summary(g))[:16]
+    # Without the length of a top: it only matters next to leggings, and filling it in for many
+    # tops shouldn't ask for a rebuild of all their looks.
+    return hash_inputs("looks-v1", {k: v for k, v in garment_summary(g).items() if k != "length"})[:16]
 
 
 def usable_garments(session: Session) -> list[dict]:
@@ -61,17 +65,29 @@ def outfit_rows(session: Session) -> list[Outfit]:
     return list(session.exec(select(Outfit).order_by(Outfit.position, Outfit.id)).all())
 
 
+def write_lock(session: Session) -> None:
+    """Take SQLite's write lock before reading looks that are then written back, so one saved in
+    between by another request can't be lost. (An update that matches nothing is enough.)"""
+    session.exec(update(AppSetting).where(AppSetting.key == "").values(key=""))
+    session.expire_all()
+
+
+def handmade_rows(session: Session) -> list[Outfit]:
+    return [o for o in outfit_rows(session) if o.data.get("handmade")]
+
+
 def outfit_dict(o: Outfit) -> dict:
     return {**o.data, "id": o.id}
 
 
 def kept_by_user(session: Session) -> set[str]:
-    """Looks starting over must keep: favourites, and those locked or picked for a day to come."""
+    """Looks starting over must keep: ones made by hand, favourites, and those locked or picked for
+    a day to come."""
     row = session.get(PlannerState, 1)
     state = row.state if row else {}
     since = (utcnow() - timedelta(days=1)).date().isoformat()  # the user's today may be yesterday in UTC
     days = {**(state.get("picks") or {}), **{f"{d} ": o for d, o in (state.get("locks") or {}).items()}}
-    return set(state.get("favourites") or []) | {o for d, o in days.items() if d.strip() >= since}
+    return {o.id for o in handmade_rows(session)} | set(state.get("favourites") or []) | {o for d, o in days.items() if d.strip() >= since}
 
 
 def pending(session: Session) -> dict[str, Any]:
@@ -80,7 +96,8 @@ def pending(session: Session) -> dict[str, Any]:
     seen: dict[str, str] = state.get("seen") or {}
     garments = usable_garments(session)
     in_looks: dict[str, int] = {}
-    for gid in session.exec(select(OutfitGarment.garment_id)).all():
+    mine = {o.id for o in handmade_rows(session)}  # the AI hasn't seen a piece only you have used
+    for gid in session.exec(select(OutfitGarment.garment_id).where(OutfitGarment.outfit_id.not_in(mine))).all():
         in_looks[gid] = in_looks.get(gid, 0) + 1
     new, changed = [], []
     for g in garments:
@@ -109,7 +126,9 @@ def pending(session: Session) -> dict[str, Any]:
         "due": session.get(AppSetting, "looks_due") is not None,  # one-stop: builds by itself soon
         "job": None if job is None else {
             "id": job.id, "kind": job.kind, "status": job.status, "error": job.error,
-            "progress": (job.params or {}).get("progress"),
+            "progress": (job.params or {}).get("progress"),  # "steps done/all steps", then "analysis"
+            "plan": (job.params or {}).get("plan"),  # the piece ids each step builds around
+            "replace": bool((job.params or {}).get("replace")),
             "finished_at": job.finished_at.isoformat() if job.finished_at else None,
         },
     }
@@ -149,9 +168,11 @@ def mark_analysis_stale(session: Session) -> None:
 
 def revalidate(session: Session, garment_ids: list[str] | None = None) -> list[str]:
     """Re-check looks (those with any of `garment_ids`, or all) against the current pieces.
-    Looks that no longer hold are dropped; fixed ones are updated. Returns dropped look ids."""
+    Looks that no longer hold are dropped, except handmade ones; fixed ones are updated. Returns
+    dropped look ids."""
     from pipeline.validate_outfits import validate_outfit
 
+    write_lock(session)
     vocab, bands = _vocab_bands()
     garments = {g["id"]: g for g in usable_garments(session)}
     rows = outfit_rows(session)
@@ -159,7 +180,7 @@ def revalidate(session: Session, garment_ids: list[str] | None = None) -> list[s
     out, dropped, changed = [], [], False
     for row in rows:
         o = outfit_dict(row)
-        if garment_ids is not None and not targets & set(o.get("garments", [])):
+        if o.get("handmade") or garment_ids is not None and not targets & set(o.get("garments", [])):
             out.append(o)
             continue
         clean, _fixes, rejects = validate_outfit(o, garments, vocab, bands)
@@ -179,21 +200,30 @@ def revalidate(session: Session, garment_ids: list[str] | None = None) -> list[s
     return dropped
 
 
-def remove_garment(session: Session, garment_id: str) -> tuple[list[str], list[str]]:
+def remove_garment(session: Session, garment_id: str) -> tuple[list[str], list[str], list[str]]:
     """Before deleting a piece: swap in a recorded substitute where the look still holds,
-    drop the other looks that use it. Returns (swapped look ids, removed look ids)."""
+    drop the other looks that use it. Handmade looks stay, without the piece, unless nothing is
+    left of them. Returns the ids of looks (swapped, removed, kept without the piece)."""
     from pipeline.validate_outfits import dedupe_key, validate_outfit
 
+    write_lock(session)
     vocab, bands = _vocab_bands()
     garments = {g["id"]: g for g in usable_garments(session) if g["id"] != garment_id}
     rows = outfit_rows(session)
     out = [outfit_dict(r) for r in rows]
     others = [o for o in out if garment_id not in o.get("garments", [])]
     seen = {dedupe_key(o, garments) for o in others if all(g in garments for g in o["garments"])}
-    swapped, removed, result = [], [], []
+    swapped, removed, trimmed, result = [], [], [], []
     for o in out:
         if garment_id not in o.get("garments", []):
             result.append(o)
+            continue
+        if o.get("handmade"):
+            if rest := [g for g in o["garments"] if g != garment_id]:
+                trimmed.append(o["id"])
+                result.append({**o, "garments": rest})
+            else:
+                removed.append(o["id"])
             continue
         replacement = None
         for sub in o.get("substitutions") or []:
@@ -217,10 +247,40 @@ def remove_garment(session: Session, garment_id: str) -> tuple[list[str], list[s
             result.append(replacement)
         else:
             removed.append(o["id"])
-    if swapped or removed:
+    if swapped or removed or trimmed:
         replace_outfits(session, result)
         mark_analysis_stale(session)
-    return swapped, removed
+    return swapped, removed, trimmed
+
+
+# --------------------------------------------------------------------------- made by hand
+
+
+def handmade_data(name: str, note: str, garment_ids: list[str], occasions: list[str], based_on: str | None,
+                  garments: dict[str, dict]) -> dict[str, Any]:
+    from pipeline.handmade import derive
+
+    return {"name": name, "garments": garment_ids, "note": note, "handmade": True, "based_on": based_on,
+            **derive([garments[g] for g in garment_ids], occasions)}
+
+
+def save_handmade(session: Session, data: dict[str, Any], outfit_id: str | None = None) -> str:
+    """Add a look the user made (first in the lookbook), or change it."""
+    write_lock(session)
+    row = session.get(Outfit, outfit_id) if outfit_id else None
+    if row is None:
+        first = session.exec(select(func.min(Outfit.position))).one()
+        row = Outfit(id=outfit_id or f"mine-{uuid4().hex[:10]}", position=(first or 0) - 1)
+    if (row.data or {}).get("garments") != data["garments"]:
+        mark_analysis_stale(session)
+    row.data = data
+    session.add(row)
+    session.flush()
+    session.exec(delete(OutfitGarment).where(OutfitGarment.outfit_id == row.id))
+    for gid in data["garments"]:
+        session.add(OutfitGarment(outfit_id=row.id, garment_id=gid))
+    session.flush()
+    return row.id
 
 
 # --------------------------------------------------------------------------- refresh job
@@ -240,8 +300,18 @@ class LooksInput:
 
 
 def snapshot(session: Session, settings, job: Job) -> LooksInput:
+    from pipeline.handmade import derive, missing
+
     garments = usable_garments(session)
-    outfits = [outfit_dict(r) for r in outfit_rows(session)]
+    by_id = {g["id"]: g for g in garments}
+    outfits = []
+    for o in map(outfit_dict, outfit_rows(session)):
+        if o.get("handmade"):  # only for the AI to know about, so half a look is left out
+            pieces = [by_id[g] for g in o["garments"] if g in by_id]
+            if len(pieces) < len(o["garments"]) or missing(pieces):
+                continue
+            o = {**o, **derive(pieces, o["facets"].get("occasion") or [])}
+        outfits.append(o)
     choice = ai_settings.llm_choice(session, settings, "looks")
     if job.kind == "looks" and choice is None:
         raise RuntimeError("no looks model is set up in Settings")
@@ -263,16 +333,20 @@ def run(inp: LooksInput, on_progress=None) -> dict[str, Any]:
     if not inp.garments:
         raise RuntimeError("no labelled pieces yet")
     vocab, bands = _vocab_bands()
-    old = inp.outfits if inp.keep is None else [o for o in inp.outfits if o["id"] in inp.keep]
+    mine = [o for o in inp.outfits if o.get("handmade")]  # known to the AI, never checked or changed
+    made = [o for o in inp.outfits if not o.get("handmade")]
+    old = made if inp.keep is None else [o for o in made if o["id"] in inp.keep]
     kept, _ = validate_all(old, inp.garments, vocab, bands)
-    dropped = sorted({o["id"] for o in inp.outfits} - {o["id"] for o in kept})
+    dropped = sorted({o["id"] for o in made} - {o["id"] for o in kept})
     new: list[dict] = []
     if inp.kind == "looks":
         batches = anchor_batches(inp.garments, anchors=MAX_PER_BATCH, only=inp.anchors)
         if batches:
             per_batch = max(MIN_PER_BATCH, min(MAX_PER_BATCH, 2 * max(len(b) for b in batches)))
             total = len(batches) + 1
-            _, new = generate(inp.garments, batches, per_batch, existing=kept, choice=inp.choice, rules=inp.rules.get("looks"),
+            if on_progress:  # which pieces each request is about; the analysis comes last
+                on_progress(f"0/{total}", plan=batches)
+            _, new = generate(inp.garments, batches, per_batch, existing=mine + kept, choice=inp.choice, rules=inp.rules.get("looks"),
                               persona=inp.rules.get("persona"), strict=inp.keep is not None, salt=inp.salt,
                               on_batch=(lambda i, n: on_progress(f"{i}/{total}")) if on_progress else None)
         if inp.keep is not None and len(new) < max(1, len(batches)):
@@ -280,32 +354,46 @@ def run(inp: LooksInput, on_progress=None) -> dict[str, Any]:
         if on_progress:
             on_progress("analysis")
     outfits = kept + new
-    analysis = analyze(inp.garments, outfits, analysis_args(
+    analysis = analyze(inp.garments, mine + outfits, analysis_args(
         inp.choice, use_llm=inp.choice is not None, rules=inp.rules.get("analysis"), looks_rules=inp.rules.get("looks"),
         persona=inp.rules.get("persona"), check=on_progress))
-    return {"outfits": outfits, "analysis": analysis, "added": [o["id"] for o in new], "dropped": dropped,
+    if failed := analysis.pop("failed", None):  # e.g. the provider is down
+        if inp.kind == "analysis":
+            raise RuntimeError(f"the analysis stayed as it was: {failed}")
+        analysis["unwritten"] = True
+    return {"outfits": outfits, "mine": {o["id"]: o["garments"] for o in mine}, "analysis": analysis, "added": [o["id"] for o in new], "dropped": dropped,
             "signatures": inp.signatures if inp.kind == "looks" else {}, "replace": inp.keep is not None}
 
 
 def apply(session: Session, result: dict[str, Any]) -> dict[str, Any]:
     """Store a refresh, re-checked against the pieces as they are now (they may have changed
-    or been deleted while the model was working)."""
+    or been deleted while the model was working). Handmade looks are kept as they are now, also
+    ones made, changed or deleted meanwhile."""
+    from pipeline.handmade import missing
     from pipeline.validate_outfits import validate_all
 
+    write_lock(session)
     vocab, bands = _vocab_bands()
     garments = usable_garments(session)
     wanted = result["outfits"]
     if result.get("replace"):  # looks the user made a favourite or planned while the model was working
         added = set(result["added"])
         have = {o["id"] for o in wanted if o["id"] not in added}
-        late = [outfit_dict(r) for r in outfit_rows(session) if r.id in kept_by_user(session) - have]
+        late = [outfit_dict(r) for r in outfit_rows(session)
+                if r.id in kept_by_user(session) - have and not r.data.get("handmade")]
         wanted = [o for o in wanted if o["id"] not in added] + late + [o for o in wanted if o["id"] in added]
     kept, _ = validate_all(wanted, garments, vocab, bands)
-    replace_outfits(session, kept)
+    by_id = {g["id"]: g for g in garments}
+    mine = [outfit_dict(r) for r in handmade_rows(session)]
+    known = {o["id"]: o["garments"] for o in mine
+             if all(g in by_id for g in o["garments"]) and not missing([by_id[g] for g in o["garments"]])}
+    replace_outfits(session, mine + kept)
     row = session.get(Analysis, 1) or Analysis(id=1)
-    row.data = {k: v for k, v in result["analysis"].items() if k not in ("stale", "computed_at")}
-    row.stale = len(kept) != len(result["outfits"])
-    row.computed_at = utcnow()
+    unwritten = result["analysis"].pop("unwritten", False)  # looks were made, but the model didn't write the notes
+    if not (unwritten and row.data):  # the notes from last time say more than statistics alone
+        row.data = {k: v for k, v in result["analysis"].items() if k not in ("stale", "computed_at")}
+        row.computed_at = utcnow()
+    row.stale = unwritten or len(kept) != len(result["outfits"]) or known != result["mine"]
     session.add(row)
     if result.get("signatures"):
         state = looks_state(session)
@@ -316,4 +404,4 @@ def apply(session: Session, result: dict[str, Any]) -> dict[str, Any]:
         save_looks_state(session, state)
     ids = {o["id"] for o in kept}
     return {"added": [i for i in result["added"] if i in ids], "dropped": result["dropped"],
-            "looks": len(kept)}
+            "looks": len(mine) + len(kept)}
