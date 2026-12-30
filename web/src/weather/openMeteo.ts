@@ -155,6 +155,13 @@ export function skyOf(code: number): Sky {
   return "rain";
 }
 
+/** The icon for a day: as the sky, but rain or snow that `describe` mentions always shows. */
+export function iconOf(d: DayWeather): Sky {
+  const sky = skyOf(d.code);
+  if (d.wetFrom === null || sky === "rain" || sky === "snow" || sky === "storm") return sky;
+  return d.conditions.includes("snowy") ? "snow" : "rain";
+}
+
 const SKY_WORDS: Record<Sky, string> = {
   clear: "Clear",
   partly: "Partly cloudy",

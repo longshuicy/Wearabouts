@@ -152,6 +152,18 @@ export interface WearGroup {
   wears_before_wash: number | null;
 }
 
+/** What the user can change about laundry. Missing: the default. */
+export interface LaundryRules {
+  /** wear group → wears before it is washed */
+  wears?: Record<string, number>;
+  /** pieces in a full load */
+  load?: number;
+  /** longest time between washes, in days */
+  longest?: number;
+  /** wash while this percentage of the stretch is left */
+  keep?: number;
+}
+
 export interface AppConfig {
   version: number;
   temperature_bands_c: Record<string, [number, number]>;

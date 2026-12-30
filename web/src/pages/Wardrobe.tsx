@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type DragEvent } from "react";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { Working, workingLabel } from "../components/Working";
 import { useAiConfirm } from "../components/AiConfirm";
 import { EnhanceStopped } from "../components/EnhanceStopped";
@@ -12,7 +12,7 @@ import { Overview } from "../components/Overview";
 import { WardrobeAnalysis } from "../components/WardrobeAnalysis";
 import { LaundryPaceTable } from "../components/LaundryPace";
 import { LooksPanel } from "../components/LooksPanel";
-import { CATEGORIES, isExtra } from "../data/categories";
+import { canBeInLook, CATEGORIES, isExtra, MAX_PIECES } from "../data/categories";
 import { useBuild } from "../data/BuildProvider";
 import { useWardrobe } from "../data/WardrobeProvider";
 import type { Category, Garment } from "../data/types";
@@ -31,8 +31,8 @@ const TABS = ["collection", "analysis", "laundry", "looks"] as const;
 type Tab = (typeof TABS)[number];
 
 // Four tabs: the pieces (Collection), what the AI makes of them (Analysis, ?tab=analysis), how often to wash
-// them (Laundry, ?tab=laundry) and building looks from them (New looks, ?tab=looks). A build that is running or paused shows on every tab; a failed
-// one only marks the New looks tab on Collection and Laundry, to leave them the room.
+// them (Laundry, ?tab=laundry) and building looks from them (New looks, ?tab=looks). The other tabs show a build only while it
+// is running or paused, because pieces are locked then; a failed one just marks the New looks tab.
 export default function Wardrobe() {
   const { data, error, reload } = useWardrobe();
   const [cat, setCat] = useState<Category | "all" | "check">("all");
@@ -112,19 +112,36 @@ export default function Wardrobe() {
     { id: "all" as const, many: "All", count: garments.length },
     ...CATEGORIES.map((c) => ({ ...c, count: garments.filter((g) => g.category === c.id).length })),
   ];
-  const needsCheck = garments.filter((g) => (g.status === "ready" && g.reviewed === false) || g.label_check);
-  const shownCat = cat === "check" && !needsCheck.length ? "all" : cat; // the last one was just checked
-  const ofCat = shownCat === "all" ? garments : shownCat === "check" ? needsCheck : garments.filter((g) => g.category === shownCat);
-  const shownType = ofCat.some((g) => g.type === type) ? type : null; // its last piece may just have been changed
-  const inCat = shownType ? ofCat.filter((g) => g.type === shownType) : ofCat;
-  const shownCategory = CATEGORIES.find((c) => c.id === shownCat);
-  const pick = (c: typeof cat) => {
-    setCat(c);
-    setType(null);
-  };
   const uses = new Map<string, number>();
   for (const o of outfits) for (const id of o.garments) uses.set(id, (uses.get(id) ?? 0) + 1);
   const used = (g: Garment) => uses.get(g.id) ?? 0;
+  const unused = garments.filter((g) => g.category && !isExtra(g) && !used(g)); // as counted on the Analysis tab
+  const showUnused = params.get("show") === "unused"; // in the address, so Analysis can link to it
+  const needsCheck = garments.filter((g) => (g.status === "ready" && g.reviewed === false) || g.label_check);
+  const shownCat = showUnused ? "unused" : cat === "check" && !needsCheck.length ? "all" : cat; // the last one was just checked
+  const ofCat = shownCat === "all" ? garments : shownCat === "check" ? needsCheck : shownCat === "unused" ? unused : garments.filter((g) => g.category === shownCat);
+  const shownType = ofCat.some((g) => g.type === type) ? type : null; // its last piece may just have been changed
+  const inCat = shownType ? ofCat.filter((g) => g.type === shownType) : ofCat;
+  const shownCategory = CATEGORIES.find((c) => c.id === shownCat);
+  const setParam = (key: string, value: string | null) => {
+    const next = new URLSearchParams(params);
+    if (value === null) next.delete(key);
+    else next.set(key, value);
+    setParams(next, { replace: true });
+  };
+  // Selecting pieces for a new look: in the address (?pick=), so going back from the look editor keeps them.
+  const picked = params.get("pick");
+  const chosen = picked === null ? null : picked.split(",").filter((id) => canBeInLook(garmentById.get(id)));
+  const blocked = (g: Garment) => !!chosen && !chosen.includes(g.id) && (chosen.length >= MAX_PIECES || !canBeInLook(g));
+  const tap = (id: string) => {
+    if (!chosen) setOpenId(id);
+    else setParam("pick", (chosen.includes(id) ? chosen.filter((x) => x !== id) : [...chosen, id]).join(","));
+  };
+  const pick = (c: typeof cat) => {
+    setCat(c);
+    setType(null);
+    if (showUnused) setParam("show", null);
+  };
   const newest = [...inCat].reverse(); // the backend sends them in the order they were added
   const items =
     sort === "name" ? newest.sort((a, b) => a.name.localeCompare(b.name))
@@ -149,9 +166,9 @@ export default function Wardrobe() {
       }}
       onDrop={onDrop}
     >
-      <header className="stack-6">
+      <header>
         <div className="row-between wrap">
-          <div className="wardrobe-title">
+          <div className="page-lead">
             <h1 className="serif page-title">Wardrobe</h1>
             <p className="muted small">
               {data.garments.length} {data.garments.length === 1 ? "piece" : "pieces"} · {outfits.length} {outfits.length === 1 ? "look" : "looks"}
@@ -178,7 +195,7 @@ export default function Wardrobe() {
       <PauseButton />
       <EnhanceStopped link />
       {uploadError && <p className="notice" role="alert">{uploadError}</p>}
-      {tab !== "looks" && (active || held || pending?.due || (failed && tab === "analysis")) && <LooksPanel slim />}
+      {tab !== "looks" && (active || held) && <LooksPanel slim />}
 
       <div className="page-tabs" role="tablist" aria-label="Wardrobe">
         {TABS.map((t) => (
@@ -208,11 +225,20 @@ export default function Wardrobe() {
               {Object.entries(SORTS).map(([k, text]) => <option key={k} value={k}>{text}</option>)}
             </select>
           </label>
+          <button className={`pill ${chosen ? "is-on" : ""}`} aria-pressed={!!chosen} title="Select pieces to build a look from" onClick={() => setParam("pick", chosen ? null : "")}>Select</button>
         </div>
         <div className="pill-scroll" role="group" aria-label="Category">
           {needsCheck.length > 0 && (
             <button className={`pill pill-sm pill-check ${shownCat === "check" ? "is-on" : ""}`} aria-pressed={shownCat === "check"} onClick={() => pick("check")}>
               Needs a check <span className="count">({needsCheck.length})</span>
+            </button>
+          )}
+          {(unused.length > 0 || showUnused) && (
+            <button className={`pill pill-sm ${showUnused ? "is-on" : ""}`} aria-pressed={showUnused} onClick={() => {
+              setType(null);
+              setParam("show", "unused");
+            }}>
+              Not in a look <span className="count">({unused.length})</span>
             </button>
           )}
           {cats.map((c) => (
@@ -224,7 +250,7 @@ export default function Wardrobe() {
         {shownCategory && <TypePills category={shownCategory.id} garments={ofCat} value={shownType} onChange={setType} />}
         {inCat.length === 0 && (
           <p className="empty-box">
-            {search.trim() ? `Nothing${shownCategory ? ` in ${shownCategory.many.toLowerCase()}` : ""} matches “${search.trim()}”.` : shownCategory && garments.length ? `No ${shownCategory.many.toLowerCase()} yet. Add photos, one piece per photo.` : "No pieces yet. Add photos of your clothes, one piece per photo."}
+            {showUnused && !search.trim() ? "Every piece is in a look." : search.trim() ? `Nothing${shownCategory ? ` in ${shownCategory.many.toLowerCase()}` : ""} matches “${search.trim()}”.` : shownCategory && garments.length ? `No ${shownCategory.many.toLowerCase()} yet. Add photos, one piece per photo.` : "No pieces yet. Add photos of your clothes, one piece per photo."}
           </p>
         )}
         {colors.length > 0 && <div className="collection-bar">
@@ -240,10 +266,10 @@ export default function Wardrobe() {
           )}
         </div>}
         {view === "all" ? (
-          <Overview items={items} flag={tileStatus} onOpen={setOpenId} />
+          <Overview items={items} flag={tileStatus} onOpen={tap} chosen={chosen} blocked={blocked} />
         ) : <div className="garment-grid">
           {items.map((g) => (
-            <button key={g.id} className="garment-tile" onClick={() => setOpenId(g.id)} aria-label={`${g.name}: ${workingLabel(g) ?? tileStatus(g) ?? "edit"}${g.enhanced ? ", AI-enhanced picture" : ""}`}>
+            <button key={g.id} className={`garment-tile ${chosen?.includes(g.id) ? "is-chosen" : ""}`} onClick={() => tap(g.id)} aria-pressed={chosen ? chosen.includes(g.id) : undefined} disabled={blocked(g)} aria-label={`${g.name}: ${workingLabel(g) ?? tileStatus(g) ?? (chosen ? "select" : "edit")}${g.enhanced ? ", AI-enhanced picture" : ""}`}>
               <div className="garment-tile-art">
                 <GarmentArt g={g} small />
                 <span className="tile-count" title="Looks this piece appears in">{used(g)}</span>
@@ -254,6 +280,23 @@ export default function Wardrobe() {
             </button>
           ))}
         </div>}
+        {chosen && (
+          <div className="select-bar" role="region" aria-label="Selected pieces">
+            <span className="small nowrap" role="status">{chosen.length ? `${chosen.length} selected${chosen.length >= MAX_PIECES ? ", the most a look can have" : ""}` : "Tap pieces to select them"}</span>
+            <div className="piece-row grow">
+              {chosen.map((id) => {
+                const g = garmentById.get(id)!;
+                return <button key={id} className="overview-tile" title={`Remove ${g.name}`} aria-label={`Remove ${g.name}`} onClick={() => tap(id)}><GarmentArt g={g} small /></button>;
+              })}
+            </div>
+            <div className="row gap-8">
+              <button className="text-btn" onClick={() => setParam("pick", null)}>Cancel</button>
+              {chosen.length > 0
+                ? <Link className="pill pill-dark" to={`/look/new?with=${chosen.join(",")}`}>Build a look</Link>
+                : <button className="pill pill-dark" disabled>Build a look</button>}
+            </div>
+          </div>
+        )}
       </section>}
       {open && <GarmentSheet garment={open} config={config} onClose={() => setOpenId(null)} />}
 
@@ -261,6 +304,7 @@ export default function Wardrobe() {
         <div id="wardrobe-panel" role="tabpanel" aria-labelledby="tab-laundry" className="stack-16">
           <p className="analysis-text muted">How often to wash, from your looks and how many wears each piece takes.</p>
           {config && <LaundryPaceTable outfits={outfits} garments={garmentById} config={config} />}
+          {!!data.analysis?.laundry.length && <h2 className="card-title">Notes from your last analysis</h2>}
           {data.analysis?.laundry.map((l) => <p key={l.title} className="analysis-text"><strong>{l.title}.</strong> {l.note}</p>)}
         </div>
       )}

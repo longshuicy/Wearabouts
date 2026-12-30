@@ -103,12 +103,12 @@ export default function Lookbook() {
 
   return (
     <div className="page lookbook">
-      <header className="stack-6">
-        <span className="eyebrow">Lookbook</span>
-        <div className="row-between wrap">
+      <header className="row-between wrap">
+        <div className="page-lead">
           <h1 className="serif page-title">Find Your Look</h1>
-          <Link className="pill pill-dark" to="/look/new">+ Build a look</Link>
+          <span className="muted small" role="status">{resultLabel}</span>
         </div>
+        <Link className="pill pill-dark" to="/look/new">+ Build a look</Link>
       </header>
 
       <BuildBanner page="lookbook" />
@@ -123,11 +123,10 @@ export default function Lookbook() {
         </aside>
 
         <div className="stack-16">
-          <div className="row-between">
-            <button className="pill pill-outline mobile-only" onClick={() => setSheet(true)}>
+          <div className="mobile-only">
+            <button className="pill pill-outline" onClick={() => setSheet(true)}>
               <FilterIcon /> Filters{sel.length ? ` · ${sel.length}` : ""}
             </button>
-            <span className="muted small">{resultLabel}</span>
           </div>
 
           {sel.length > 0 && (
