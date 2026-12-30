@@ -53,6 +53,16 @@ CATALOG: dict[str, dict[str, Any]] = {
         "base_url": "https://lumen.ncsa.illinois.edu/v1",
         "pricing": None,
     },
+    "local": {
+        "label": "On this computer (Ollama)",
+        "tasks": ["labelling", "looks"],
+        "defaults": {"labelling": "qwen3-vl:8b"},
+        "needs_url": True,
+        "local": True,  # free, no key, nothing leaves the computer
+        # Inside Docker, "localhost" is the container itself.
+        "base_url": "http://host.docker.internal:11434" if os.path.exists("/.dockerenv") else "http://localhost:11434",
+        "pricing": None,
+    },
     "custom": {
         "label": "Other (OpenAI-compatible URL)",
         "tasks": ["labelling", "looks"],
@@ -203,6 +213,7 @@ def view(session: Session) -> dict[str, Any]:
             "tasks": info["tasks"],
             "defaults": info["defaults"],
             "needs_url": bool(info.get("needs_url")),
+            "local": bool(info.get("local")),
             "pricing": info.get("pricing"),
             "keys": info.get("keys"),
             "key_note": info.get("key_note"),
@@ -234,8 +245,10 @@ def set_provider(session: Session, settings: Settings, name: str, api_key: str |
     row = session.get(ProviderKey, name) or ProviderKey(name=name)
     if url is not None:
         row.base_url = check_url(url) if url.strip() else None
+        if row.base_url and CATALOG[name].get("local"):
+            row.base_url = row.base_url.removesuffix("/v1").rstrip("/")  # Ollama's own API, not its OpenAI-format one
     if CATALOG[name].get("needs_url") and not row.base_url:
-        raise SettingsError("add the provider's base URL (for example http://localhost:11434/v1)")
+        raise SettingsError("add the provider's base URL (for example http://localhost:1234/v1)")
     if api_key is not None:
         key = api_key.strip()
     else:

@@ -5,7 +5,8 @@ GET    /api/prompts                       the built-in instructions of each AI s
 PATCH  /api/settings                      {labelling?, looks?, enhance?, one_stop?, rules?}
 PUT    /api/providers/{name}              {api_key?, base_url?}: tested, then stored encrypted
 DELETE /api/providers/{name}              forget the key; tasks that used it are switched off
-GET    /api/providers/{name}/models       model ids for the dropdowns (?task=enhance: image models)
+GET    /api/providers/{name}/models       model ids for the dropdowns (?task=enhance: image models;
+                                          labelling: local models that can see)
 POST   /api/enhancement/backfill          enhance existing pieces (?dry_run=true: just count)
 """
 
@@ -100,7 +101,7 @@ def provider_models(
     key = ai_settings.provider_key(session, settings, name)
     choice = llm.LLMChoice(name, "", key, ai_settings.base_url(session, name))
     try:
-        ids = llm.list_models(choice)
+        ids = llm.list_models(choice, vision=True) if name == "local" and task == "labelling" else llm.list_models(choice)
     except llm.LLMError as e:
         raise HTTPException(502, str(e)) from None
     if task == "enhance":

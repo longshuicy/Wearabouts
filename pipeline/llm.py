@@ -8,7 +8,8 @@ claude          the Anthropic API via the official SDK: structured outputs
                 streaming, server-side refusal fallbacks and a `stop_reason` check.
 openai, gemini, one OpenAI-format adapter (`/chat/completions` with a `response_format` JSON
 lumen, custom   schema, falling back to asking for JSON in the prompt where it isn't supported).
-                Lumen is NCSA's gateway; custom is any OpenAI-compatible URL (e.g. Ollama).
+                Lumen is NCSA's gateway; custom is any OpenAI-compatible URL (e.g. LM Studio).
+local           models on this computer, through Ollama's own `/api/chat`; free, no key.
 
 `provider()` and the LUMEN_* values read .env only so the backend can copy them into Settings
 on first start.
@@ -17,6 +18,7 @@ on first start.
 from __future__ import annotations
 
 import base64
+import io
 import json
 import os
 import re
@@ -35,6 +37,8 @@ LUMEN_MODEL = os.environ.get("LUMEN_MODEL", "gemma-4-31b-it")
 LUMEN_VISION_MODEL = os.environ.get("LUMEN_VISION_MODEL", "qwen3.8-27b")
 LUMEN_MAX_TOKENS = int(os.environ.get("LUMEN_MAX_TOKENS", "16000"))
 LUMEN_TIMEOUT = int(os.environ.get("LUMEN_TIMEOUT", "300"))
+LOCAL_TIMEOUT = int(os.environ.get("LOCAL_TIMEOUT", "900"))  # a model on this computer can take minutes
+LOCAL_MIN_CONTEXT = 16384
 
 
 def provider() -> str:
@@ -58,8 +62,8 @@ OPENAI_COMPAT_URLS = {
 
 @dataclass(frozen=True)
 class LLMChoice:
-    """Which model answers, and with whose key. `provider` is claude, openai, gemini, lumen or
-    custom (any OpenAI-compatible URL, e.g. a local Ollama at http://localhost:11434/v1)."""
+    """Which model answers, and with whose key. `provider` is claude, openai, gemini, lumen,
+    local (Ollama, by its own API) or custom (any OpenAI-compatible URL, e.g. LM Studio)."""
 
     provider: str
     model: str
@@ -89,10 +93,13 @@ def get_client(api_key: str = ""):
     return _CLIENTS[key]
 
 
-def list_models(choice: LLMChoice, timeout: int = 20) -> list[str]:
-    """Model ids the key can use; also how the backend tests a key. Raises LLMError."""
+def list_models(choice: LLMChoice, timeout: int = 20, vision: bool = False) -> list[str]:
+    """Model ids the key can use; also how the backend tests a key. Raises LLMError.
+    `vision` leaves out models that can't see images, where the provider says so (local only)."""
     import requests
 
+    if choice.provider == "local":
+        return _local_models(choice, timeout, vision)
     if choice.provider == "claude":
         url = "https://api.anthropic.com/v1/models?limit=1000"
         headers = {"x-api-key": choice.api_key, "anthropic-version": "2023-06-01"}
@@ -155,6 +162,11 @@ def call_json(
     if cached is not None:
         log.debug("%s: cache hit %s", label, key[:12])
         return cached, True
+
+    if prov == "local":
+        data = _local_json(system, content, schema, choice, max_tokens, label)
+        cache.set(key, data)
+        return data, False
 
     if prov != "claude":
         if prov not in OPENAI_COMPAT_URLS and prov != "custom":
@@ -312,3 +324,106 @@ def _openai_compat_json(system: str, content: list[dict], schema: dict, choice: 
         log.info("%s: %s/%s in=%s out=%s", label, prov, model, u.get("prompt_tokens"), u.get("completion_tokens"))
         return parsed
     raise last or LLMError(f"{label}: {prov} call failed")
+
+
+# ---------------------------------------------------------------- Ollama on this computer
+# Its own API rather than its OpenAI-format one: that one can't set the context size, and cuts a
+# longer prompt without saying so (the model then answers about clothes it never saw).
+
+
+def _local_error(r: Any, choice: LLMChoice) -> str:
+    try:
+        message = str(r.json().get("error") or r.text)
+    except (ValueError, AttributeError):
+        message = r.text
+    if r.status_code == 404:
+        return f"{choice.model} isn't installed; run `ollama pull {choice.model}`"
+    return f"Ollama {r.status_code}: {message[:300]}"
+
+
+def _local_models(choice: LLMChoice, timeout: int, vision: bool) -> list[str]:
+    """Installed models that can write text; with `vision`, only those that can also see."""
+    import requests
+
+    if not choice.url:
+        raise LLMError("no address set")
+    try:
+        r = requests.get(f"{choice.url}/api/tags", timeout=timeout)
+    except requests.RequestException as e:
+        raise LLMError(f"can't reach Ollama at {choice.url}; is it running?") from e
+    try:
+        items = r.json()["models"] if r.status_code == 200 else None
+    except (ValueError, KeyError, TypeError):
+        items = None
+    if not isinstance(items, list):
+        raise LLMError(f"{choice.url} doesn't answer like Ollama")
+    need = {"completion", "vision"} if vision else {"completion"}
+    # Older versions of Ollama don't list capabilities: show those models rather than hide them.
+    return sorted(m["name"] for m in items if not m.get("capabilities") or need <= set(m["capabilities"]))
+
+
+def _local_image(block: dict) -> str:
+    """The picture as a base64 JPEG on white: not every local model reads WebP or transparency."""
+    from PIL import Image
+
+    img = Image.open(io.BytesIO(base64.b64decode(block["source"]["data"]))).convert("RGBA")
+    flat = Image.new("RGB", img.size, (255, 255, 255))
+    flat.paste(img, mask=img.getchannel("A"))
+    out = io.BytesIO()
+    flat.save(out, "JPEG", quality=92)
+    return base64.standard_b64encode(out.getvalue()).decode()
+
+
+def _local_context(chars: int, images: int, max_tokens: int) -> int:
+    """Room for the prompt and the answer, in doubling steps: a new size makes Ollama reload the model."""
+    need = chars // 3 + images * 2000 + max_tokens
+    size = LOCAL_MIN_CONTEXT
+    while size < need:
+        size *= 2
+    return size
+
+
+def _local_json(system: str, content: list[dict], schema: dict, choice: LLMChoice, max_tokens: int,
+                label: str) -> Any:
+    """Structured JSON from Ollama's /api/chat."""
+    import requests
+
+    text = "\n\n".join(b.get("text", "") for b in content if b.get("type") != "image")
+    images = [_local_image(b) for b in content if b.get("type") == "image"]
+    message: dict[str, Any] = {"role": "user", "content": text}
+    if images:
+        message["images"] = images
+    payload = {
+        "model": choice.model,
+        "messages": [{"role": "system", "content": system}, message],
+        "format": schema,
+        "stream": False,
+        "think": False,
+        "truncate": False,  # fail rather than drop part of the prompt
+        "options": {"temperature": 0.2, "num_predict": max_tokens,
+                    "num_ctx": _local_context(len(system) + len(text), len(images), max_tokens)},
+    }
+    if choice.model.split("/")[-1].startswith("qwen3"):
+        # Qwen 3 thinks at length even when told not to; an answer that starts after its thinking
+        # skips it (about 6 s a photo instead of 30).
+        payload["messages"].append({"role": "assistant", "content": "<think>\n\n</think>\n\n"})
+    try:
+        r = requests.post(f"{choice.url}/api/chat", json=payload, timeout=LOCAL_TIMEOUT)
+    except requests.Timeout as e:  # not retried: it would only keep the computer busy
+        raise LLMError(f"{label}: {choice.model} took longer than {LOCAL_TIMEOUT // 60} minutes") from e
+    except requests.RequestException as e:
+        raise LLMError(f"{label}: can't reach Ollama at {choice.url}; is it running?") from e
+    if r.status_code != 200:
+        raise LLMError(f"{label}: {_local_error(r, choice)}")
+    data = r.json()
+    if data.get("done_reason") == "length":
+        raise LLMError(f"{label}: {choice.model} didn't finish its answer")
+    answer = ((data.get("message") or {}).get("content") or "").strip()
+    if not answer:
+        raise LLMError(f"{label}: {choice.model} returned no content")
+    try:
+        parsed = _parse_loose(answer)
+    except json.JSONDecodeError as e:
+        raise LLMError(f"{label}: response was not valid JSON: {e}") from e
+    log.info("%s: local/%s in=%s out=%s", label, choice.model, data.get("prompt_eval_count"), data.get("eval_count"))
+    return parsed
