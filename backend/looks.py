@@ -109,7 +109,9 @@ def pending(session: Session) -> dict[str, Any]:
         "due": session.get(AppSetting, "looks_due") is not None,  # one-stop: builds by itself soon
         "job": None if job is None else {
             "id": job.id, "kind": job.kind, "status": job.status, "error": job.error,
-            "progress": (job.params or {}).get("progress"),
+            "progress": (job.params or {}).get("progress"),  # "steps done/all steps", then "analysis"
+            "plan": (job.params or {}).get("plan"),  # the piece ids each step builds around
+            "replace": bool((job.params or {}).get("replace")),
             "finished_at": job.finished_at.isoformat() if job.finished_at else None,
         },
     }
@@ -272,6 +274,8 @@ def run(inp: LooksInput, on_progress=None) -> dict[str, Any]:
         if batches:
             per_batch = max(MIN_PER_BATCH, min(MAX_PER_BATCH, 2 * max(len(b) for b in batches)))
             total = len(batches) + 1
+            if on_progress:  # which pieces each request is about; the analysis comes last
+                on_progress(f"0/{total}", plan=batches)
             _, new = generate(inp.garments, batches, per_batch, existing=kept, choice=inp.choice, rules=inp.rules.get("looks"),
                               persona=inp.rules.get("persona"), strict=inp.keep is not None, salt=inp.salt,
                               on_batch=(lambda i, n: on_progress(f"{i}/{total}")) if on_progress else None)

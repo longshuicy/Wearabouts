@@ -1,9 +1,11 @@
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
+import { BuildBanner } from "../components/BuildBanner";
 import { FlatLay } from "../components/FlatLay";
 import { ShuffleIcon } from "../components/Icons";
 import { Notices } from "../components/Notice";
 import { Sheet } from "../components/Sheet";
+import { WearLimits } from "../components/WearLimits";
 import { DayWeatherText, ForecastPlace } from "../components/WeatherLine";
 import { useWardrobe } from "../data/WardrobeProvider";
 import type { AppConfig } from "../data/types";
@@ -30,7 +32,7 @@ export default function Week() {
   const plan = usePlan(nextWeek);
   const monday = addDays(useThisMonday(), nextWeek ? 7 : 0);
   const { state, dispatch, routine } = useStore();
-  const [sheet, setSheet] = useState<"routine" | "special" | null>(null);
+  const [sheet, setSheet] = useState<"routine" | "special" | "limits" | null>(null);
 
   if (!data?.config || !plan) return <p className="page loading">Planning the week…</p>;
   const config = data.config;
@@ -64,6 +66,7 @@ export default function Week() {
         </div>
       </header>
 
+      <BuildBanner page="week" />
       <Notices items={plan.warnings} />
 
       <section className="card routine mobile-only">
@@ -95,6 +98,7 @@ export default function Week() {
           <span><i className="key key-locked" />Locked</span>
           <span><i className="key key-planned" />Planned</span>
         </div>
+        <button className="text-btn" onClick={() => setSheet("limits")}>Wear limits</button>
         <label className="check">
           <input type="checkbox" checked={state.weekend} onChange={(e) => dispatch({ type: "weekend", on: e.target.checked })} />
           Include weekend
@@ -120,6 +124,7 @@ export default function Week() {
           onClose={() => setSheet(null)}
         />
       )}
+      {sheet === "limits" && <WearLimits config={config} onClose={() => setSheet(null)} />}
       {sheet === "special" && (
         <Sheet title="A special date" onClose={() => setSheet(null)}>
           <p className="muted small">Give one day its own occasion. The plan updates straight away.</p>

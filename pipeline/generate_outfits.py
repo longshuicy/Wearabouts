@@ -145,6 +145,8 @@ def generate(garments: list[dict], batches: list[list[str]], per_batch: int = 8,
                 raise
             log.error("%s; skipping batch", e)
             last_error = e
+            if on_batch:
+                on_batch(i, len(batches))
             continue
         batch = data.get("outfits", []) if isinstance(data, dict) else []
         raw_all.extend(batch)

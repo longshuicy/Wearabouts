@@ -25,6 +25,8 @@ export interface Garment {
   warmth: number;
   seasons: string[];
   layer: "base" | "mid" | "outer";
+  /** backend: a label that contradicts the piece's name, and the value that would fit */
+  label_check?: { field: "category" | "layer"; sounds_like: string; value: string } | null;
   occasions: string[];
   material?: string;
   comfort?: number;

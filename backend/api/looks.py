@@ -78,6 +78,8 @@ def refresh_analysis(request: Request, session: Session = Depends(get_session)) 
 def delete_outfit(outfit_id: str, session: Session = Depends(get_session)) -> dict[str, Any]:
     if not session.get(Outfit, outfit_id):
         raise HTTPException(404, f"no look {outfit_id!r}")
+    if jobs.building_looks(session):
+        raise HTTPException(409, "new looks are being built; pause or stop the build to delete a look")
     session.exec(delete(OutfitGarment).where(OutfitGarment.outfit_id == outfit_id))
     session.exec(delete(Outfit).where(Outfit.id == outfit_id))
     looks.mark_analysis_stale(session)

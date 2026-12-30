@@ -5,6 +5,7 @@ PATCH  /api/garments/{id}             correct labels (they win over the AI), ima
 PUT    /api/garments/{id}/photo       replace the photo; processes and labels again
 POST   /api/garments/{id}/reprocess   ?stage=image|label|enhance (retry, re-label, re-enhance)
 DELETE /api/garments/{id}             the piece, its files, and looks that contain it
+Changing labels or the photo, asking for labels again and deleting answer 409 while looks are built.
 GET    /api/jobs                      background work still queued or running
 POST   /api/jobs/pause | /resume       hold photos that haven't started / continue them
 """
@@ -50,6 +51,11 @@ def get_garment(session: Session, garment_id: str) -> Garment:
     if not g:
         raise HTTPException(404, f"no garment {garment_id!r}")
     return g
+
+
+def not_while_building(session: Session) -> None:
+    if jobs.building_looks(session):
+        raise HTTPException(409, "New looks are being built from your pieces. Pause or stop the build to change them.")
 
 
 # --------------------------------------------------------------------------- photos
@@ -128,6 +134,7 @@ def replace_photo(
     settings: Settings = Depends(get_settings),
 ) -> dict[str, Any]:
     g = get_garment(session, garment_id)
+    not_while_building(session)
     data, suffix = read_photo(photo)
     digest, rel = storage.store_original(settings, g.id, data, suffix)
     session.add(Photo(garment_id=g.id, sha256=digest, path=rel))
@@ -150,6 +157,8 @@ def reprocess(
     """image: cut out and clean again (then label if it never was); label: ask the AI again;
     enhance: ask the image model again."""
     g = get_garment(session, garment_id)
+    if stage != "enhance":  # that only changes the picture
+        not_while_building(session)
     if stage == "enhance":
         if not g.image_hash:
             raise HTTPException(409, "this piece has no cut-out to enhance yet")
@@ -230,6 +239,8 @@ def correct_garment(
 ) -> dict[str, Any]:
     g = get_garment(session, garment_id)
     replaced: list[tuple[str, bool]] = []  # images to remove once the change is saved
+    if patch.fields:
+        not_while_building(session)
     if patch.fields is not None:
         user = dict(g.user_fields)
         for key, value in patch.fields.items():
@@ -313,6 +324,7 @@ def delete_garment(
     settings: Settings = Depends(get_settings),
 ) -> dict[str, Any]:
     g = get_garment(session, garment_id)
+    not_while_building(session)
     swapped, removed = looks.remove_garment(session, g.id)
     # Anything still pointing at it (e.g. a look with this piece that isn't ready any more).
     leftover = list(session.exec(select(OutfitGarment.outfit_id).where(OutfitGarment.garment_id == g.id)).all())

@@ -28,8 +28,12 @@ Each garment has a `layer`: base (worn against the body), mid (sweaters, cardiga
 These are checked afterwards, and looks that break them are thrown away:
 
 - Leggings and other tight athletic pants are only for working out: tag those looks `active` and nothing else.
-- Gym clothes go with sneakers or other sporty shoes, never ballet flats, loafers, sandals or dressy boots.
+- Leggings need a top that covers the hips: a tunic, or a long, oversized or loose one. Never a cropped or short one.
+- Gym clothes, sweatpants, joggers and anything else with the style `sporty` go with sneakers or other sporty shoes, never ballet flats, loafers, sandals or dressy boots.
+- A dress goes with flats, loafers, sandals, heels or neat ankle or riding boots. Never with sneakers, running or tennis shoes, hiking shoes or boots, or crocs, not even for a casual day.
 - No puffer vest with a dress.
+- Never a sweater, sweatshirt or hoodie over another one, whatever their `layer` says. Go by the name and subcategory too.
+- A dress is a complete outfit: no trousers, jeans, shorts or skirt with it, and no t-shirt, shirt, sweater or hoodie. The only top that may go with it is a cardigan.
 - No cardigan or sweater over wide sleeves (`sleeves: wide`: flutter, bell, puff, batwing), on a dress or a top: they bunch up inside. For a dress with no `sleeves` given, leave the cardigan off.
 
 Also:
@@ -47,7 +51,13 @@ Tag every outfit with facet values from this controlled vocabulary only. Use eve
 Temperature bands are apparent temperature in °C (lower bound inclusive, upper exclusive):
 {{TEMPERATURE_BANDS}}
 
-`temp_c` is the [low, high] apparent-temperature range in °C the outfit is comfortable in. It must agree with the temperature tags: tag exactly the bands that range overlaps. Think about warmth: a tee and shorts are not for 5 °C; a wool coat is not for 25 °C. Outfits with outerwear or layers usually suit a wider or colder range; tag `temperature-swing` only when layers can come off.
+`temp_c` is the [low, high] apparent-temperature range in °C the outfit is comfortable in. It must agree with the temperature tags: tag exactly the bands that range overlaps. Think about warmth: a tee and shorts are not for 5 °C; a wool coat is not for 25 °C. Give the whole range the outfit really works in, usually 10 to 15 degrees and two or three bands, not one band to be safe, and don't lean towards the cold:
+
+- Tee, tank or light blouse with shorts or a light skirt, or a light summer dress: about [20, 35], so warm and hot.
+- Short-sleeved or light top with jeans or trousers: about [15, 26].
+- Base with a light cardigan or sweater: about [9, 20].
+
+ Outfits with outerwear or layers usually suit a wider or colder range; tag `temperature-swing` only when layers can come off.
 
 Occasion ids and what they mean:
 {{OCCASIONS}}
@@ -55,7 +65,7 @@ Occasion ids and what they mean:
 ## Other fields
 
 - id: lowercase kebab-case derived from the name.
-- name: a short, neutral label of 2–4 words for when or how the outfit is worn, in sentence case ("Casual workday", "Weekend errands", "Dinner out"). Plain everyday words only: no moods, drama, puns, alliteration or magazine-style phrases, and don't list the garments. No two outfits share a name.
+- name: a short, neutral label of 2–4 words for when or how the outfit is worn, in sentence case ("Casual workday", "Weekend errands", "Dinner out"). Plain everyday words only: no moods, drama, puns, alliteration or magazine-style phrases, don't list the garments, and leave out temperature words (cold, chilly, mild, warm, hot). No two outfits share a name.
 - palette: 2–4 #RRGGBB hex colors taken from the garments' colors, dominant first.
 - scores (each 0 to 1): comfort (how easy it is to wear all day), style (how put-together it looks), versatility (how many situations it works for).
 - substitutions: optional swaps that keep the look working, e.g. other shoes in the wardrobe. Only garments that could directly replace the one named.
@@ -63,4 +73,4 @@ Occasion ids and what they mean:
 
 ## Variety
 
-Aim for variety and coverage rather than every combination. Vary formality and palettes from look to look, not within one; vary which shoes and outer layers do the work. Don't repeat a garment set that already exists. Lean on under-used garments when they genuinely fit.
+Aim for variety and coverage rather than every combination. Cover hot and warm days as well as cold ones when the wardrobe has light clothes for them. Vary formality and palettes from look to look, not within one; vary which shoes and outer layers do the work. Don't repeat a garment set that already exists. Lean on under-used garments when they genuinely fit.

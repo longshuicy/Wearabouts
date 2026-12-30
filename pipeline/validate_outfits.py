@@ -21,6 +21,7 @@ from .common import (
 )
 from .pairing import for_workouts, pairing_problems, swap_works, workout_only
 from .schemas import normalize_hex
+from .warmth import comfortable_range
 
 log = get_logger("validate")
 
@@ -129,6 +130,10 @@ def validate_outfit(o: dict, garments: dict[str, dict], vocab: dict[str, list[st
     if temp_c is None:
         rejects.append("no temperature range or tags")
     else:
+        wider = comfortable_range(temp_c, pieces)
+        if wider != temp_c:
+            fixes.append(f"temp_c {temp_c} -> {wider}: what the pieces can take")
+            temp_c, tags = wider, []
         derived = bands_for_range(temp_c[0], temp_c[1], bands)
         order = list(bands)
         derived.sort(key=order.index)
@@ -216,6 +221,8 @@ def check_layers(o: dict, garments: dict[str, dict], bands: dict[str, tuple[floa
     cold weather, so its range is raised, unless it is only worn at home."""
     cats = Counter(garments[g].get("category") for g in o["garments"])
     rejects = [f"{cats[c]} pieces of {c}" for c, most in (("top", 2), ("outerwear", 1)) if cats[c] > most]
+    if sum(garments[g].get("category") == "top" and garments[g].get("layer") == "mid" for g in o["garments"]) > 1:
+        rejects.append("two mid layers")
     fixes: list[str] = []
     coat_below = bands["cold"][1] if "cold" in bands else None
     at_home = set(o["facets"].get("occasion", [])) <= HOME_OCCASIONS

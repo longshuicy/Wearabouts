@@ -140,7 +140,12 @@ export interface LooksPending {
     kind: "looks" | "analysis";
     status: "queued" | "running" | "held" | "done" | "failed" | "stopped";
     error: string | null;
+    /** "steps done/all steps", then "analysis" */
     progress: string | null;
+    /** the piece ids each step builds around; the analysis comes after them */
+    plan: string[][] | null;
+    /** starting over: the old looks are replaced */
+    replace: boolean;
     finished_at: string | null;
   } | null;
 }

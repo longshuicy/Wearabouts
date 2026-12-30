@@ -6,8 +6,10 @@ from typing import Any
 
 from sqlmodel import Session, select
 
-from pipeline.common import DATA_VERSION, load_facets, load_occasions, load_preferences, load_wear_rules
-from pipeline.pairing import for_workouts, pairing_problems, swap_works, workout_only
+from pipeline.common import DATA_VERSION, load_facets, load_occasions, load_preferences, load_wear_rules, temperature_bands
+from pipeline.pairing import for_workouts, label_check, pairing_problems, swap_works, workout_only
+from pipeline.validate_outfits import bands_for_range
+from pipeline.warmth import comfortable_range
 
 from .models import Analysis, Garment, Outfit, PlannerState
 from .storage import media_url
@@ -32,6 +34,7 @@ def garment_json(g: Garment, enhance_on: bool = False) -> dict[str, Any]:
     image = media_url(g.id, g.enhanced_hash, enhanced=True) if use_enhanced else media_url(g.id, g.image_hash)
     return {
         **merged,
+        "label_check": label_check({**merged, "user_set": list(g.user_fields)}),
         "id": g.id,
         "image": image,
         "basic_image": media_url(g.id, g.image_hash),
@@ -78,6 +81,9 @@ def wearable(o: dict[str, Any], garments: dict[str, dict]) -> dict[str, Any] | N
                            if a in garments and swap_works(o["garments"], s["replace"], a, garments)]}
             for s in o.get("substitutions") or [] if s.get("replace") in garments]
     o = {**o, "substitutions": [s for s in subs if s["with"]]}
+    if len(temp := o.get("temp_c") or []) == 2 and (wider := comfortable_range(temp, pieces)) != temp:
+        o = {**o, "temp_c": wider,
+             "facets": {**(o.get("facets") or {}), "temperature": bands_for_range(*wider, temperature_bands())}}
     if not workout_only(pieces):
         return o
     facets = for_workouts(o.get("facets") or {})

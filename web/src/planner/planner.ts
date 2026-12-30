@@ -1,7 +1,8 @@
 // Weekly planner. Runs in the browser over one week from Monday, weekdays only unless the weekend is switched on.
 // One wear rule: a garment appears at most `weekly_limit` times in the week (config wear_groups).
+// Looks the user chose are never moved, so those can go over it: see wearConflicts and warnings.
 import type { AppConfig, Garment, Outfit } from "../data/types";
-import { addDays, capitalize, isWeekend, longWeekday, nextDays, weekdayOf, type Weekday } from "../lib/dates";
+import { addDays, capitalize, isWeekend, longWeekday, mondayOf, nextDays, weekdayOf, type Weekday } from "../lib/dates";
 import type { DayWeather } from "../weather/openMeteo";
 
 export type DayStatus = "locked" | "picked" | "planned" | "empty";
@@ -53,6 +54,43 @@ type Events = Map<string, string[]>; // date → garment ids planned that day
 
 // ---------------------------------------------------------------- wear rule
 
+export function weeklyLimit(g: Garment, { wear_groups, default_group_by_category }: AppConfig): number {
+  return (wear_groups[g.wear_group] ?? wear_groups[default_group_by_category[g.category]])?.weekly_limit ?? 7;
+}
+
+export interface WearConflict {
+  garment: Garment;
+  limit: number;
+  /** the days it is worn, in order */
+  dates: string[];
+}
+
+/** Pieces worn more often than their weekly limit, given what each day of one week has on. */
+export function overLimit(worn: Map<string, string[]>, garments: Map<string, Garment>, config: AppConfig): WearConflict[] {
+  const dates = new Map<string, string[]>();
+  for (const [date, ids] of [...worn].sort(([a], [b]) => a.localeCompare(b)))
+    for (const id of new Set(ids)) dates.set(id, [...(dates.get(id) ?? []), date]);
+  return [...dates].flatMap(([id, on]) => {
+    const garment = garments.get(id);
+    return garment && on.length > weeklyLimit(garment, config) ? [{ garment, limit: weeklyLimit(garment, config), dates: on }] : [];
+  });
+}
+
+/** What would go over its limit if `outfit` were put on `date`. Counts only the days the user
+ * chose and the ones gone by, because the rest of the week is planned around them.
+ * `chosen`: date → outfit id, of any week. */
+export function wearConflicts(
+  date: string, outfit: Outfit, chosen: Record<string, string>,
+  outfits: Map<string, Outfit>, garments: Map<string, Garment>, config: AppConfig,
+): WearConflict[] {
+  const worn = new Map([[date, outfit.garments]]);
+  for (const d of nextDays(mondayOf(date), 7)) {
+    const other = d === date ? undefined : outfits.get(chosen[d]);
+    if (other) worn.set(d, other.garments);
+  }
+  return overLimit(worn, garments, config).filter((c) => c.dates.includes(date));
+}
+
 class WearRules {
   private readonly input: PlanInput;
   constructor(input: PlanInput) {
@@ -60,8 +98,7 @@ class WearRules {
   }
 
   limit(g: Garment): number {
-    const { wear_groups, default_group_by_category } = this.input.config;
-    return (wear_groups[g.wear_group] ?? wear_groups[default_group_by_category[g.category]])?.weekly_limit ?? 7;
+    return weeklyLimit(g, this.input.config);
   }
 
   uses(gid: string, events: Events): number {
@@ -248,12 +285,21 @@ export function plan(input: PlanInput): Plan {
     };
   });
 
-  return { days, warnings: warnings(days.filter((d) => !d.past)) };
+  return { days, warnings: [...warnings(days.filter((d) => !d.past)), ...limitWarnings(days, input)] };
 }
 
 // ---------------------------------------------------------------- warnings
 
-function listDays(dates: string[]) {
+/** Only the user's own choices can go over a limit. Said while there is still a day to change. */
+function limitWarnings(days: PlannedDay[], input: PlanInput): string[] {
+  const worn = new Map<string, string[]>();
+  for (const d of days) if (d.outfit) worn.set(d.date, d.outfit.garments);
+  return overLimit(worn, input.garments, input.config)
+    .filter((c) => c.dates.some((d) => d >= input.today))
+    .map((c) => `${c.garment.name}: planned for ${listDays(c.dates)}, over its limit of ${c.limit === 1 ? "once" : c.limit === 2 ? "twice" : `${c.limit} times`} a week.`);
+}
+
+export function listDays(dates: string[]) {
   const names = dates.map(longWeekday);
   return names.length <= 1 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
 }

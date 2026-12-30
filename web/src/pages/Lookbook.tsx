@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { FlatLay, Swatches } from "../components/FlatLay";
+import { BuildBanner } from "../components/BuildBanner";
 import { CloseIcon, FilterIcon } from "../components/Icons";
 import { Sheet } from "../components/Sheet";
 import { useUnits } from "../components/WeatherLine";
@@ -125,6 +126,8 @@ export default function Lookbook() {
         <h1 className="serif page-title">Find Your Look</h1>
       </header>
 
+      <BuildBanner page="lookbook" />
+
       <div className="lookbook-layout">
         <aside className="filters-side desktop-only" aria-label="Filters">
           <div className="row-between">
@@ -157,7 +160,7 @@ export default function Lookbook() {
           {results.length > 0 ? (
             <div className="look-grid">
               {results.map((o) => (
-                <LookCard key={o.id} o={o} data={data} tags={[occasionLabel(config, o.facets.occasion?.[0] ?? ""), capitalize(o.facets.temperature?.[0] ?? "")]} />
+                <LookCard key={o.id} o={o} data={data} tags={[occasionLabel(config, o.facets.occasion?.[0] ?? ""), tempSpan(o)]} />
               ))}
             </div>
           ) : (
@@ -178,6 +181,12 @@ export default function Lookbook() {
       )}
     </div>
   );
+}
+
+/** "Warm", or "Mild to hot" when it covers more than one band (they are in order, coldest first). */
+function tempSpan(o: Outfit) {
+  const t = o.facets.temperature ?? [];
+  return capitalize(t.length > 1 ? `${t[0]} to ${t[t.length - 1]}` : (t[0] ?? ""));
 }
 
 function LookCard({ o, data, tags }: { o: Outfit; data: Wardrobe; tags: string[] }) {

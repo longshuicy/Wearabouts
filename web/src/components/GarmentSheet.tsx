@@ -7,7 +7,9 @@ import { LookOptions } from "./LookOptions";
 import { ExpandIcon } from "./Icons";
 import { ImageViewer } from "./ImageViewer";
 import { Sheet } from "./Sheet";
+import { times } from "./WearLimits";
 import { Working, workingLabel } from "./Working";
+import { useBuild } from "../data/BuildProvider";
 import { useWardrobe } from "../data/WardrobeProvider";
 import type { AppConfig, Garment, GarmentColor, Look } from "../data/types";
 import { api, type LabelPatch } from "../lib/api";
@@ -43,6 +45,7 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stri
 
 export function GarmentSheet({ garment, config, onClose }: { garment: Garment; config: AppConfig | null; onClose: () => void }) {
   const { data, reload, updateGarment } = useWardrobe();
+  const { locked } = useBuild(); // looks are being built: only the picture can be changed
   const [draft, setDraft] = useState<Draft>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -98,9 +101,23 @@ export function GarmentSheet({ garment, config, onClose }: { garment: Garment; c
       updateGarment(r);
       setDraft({});
       setTurn(0);
-      onClose();
+      if (!(labelsChanged && r.label_check)) onClose(); // stay to ask about the label that doesn't fit
       if (labelsChanged) void reload(); // a correction can drop looks that no longer hold
     });
+  // The name says one thing and a label another. Either answer is the user's own label from then on.
+  const check = g.label_check;
+  const answerCheck = (fits: boolean) => {
+    if (!check) return;
+    const fields: LabelPatch = { [check.field]: fits ? check.value : g[check.field] };
+    if (fits && check.field === "category") {
+      fields.wear_group = config?.default_group_by_category[check.value] ?? null;
+      fields.subcategory = check.value;
+    }
+    void run(() => api.correct(g.id, { fields, reviewed: g.reviewed ?? false }), (r) => {
+      updateGarment(r);
+      if (fits) void reload();
+    });
+  };
   const undo = (k: keyof Garment) =>
     run(() => api.correct(g.id, { fields: { [k]: null } }), (r) => {
       updateGarment(r);
@@ -168,7 +185,7 @@ export function GarmentSheet({ garment, config, onClose }: { garment: Garment; c
   };
   const Mark = ({ k }: { k: keyof Garment }) =>
     mine.has(k) && !(k in draft) ? (
-      <button className="link-btn yours" onClick={() => undo(k)} disabled={busy} title="Use the AI's label again">
+      <button className="link-btn yours" onClick={() => undo(k)} disabled={busy || locked} title="Use the AI's label again">
         yours · undo
       </button>
     ) : null;
@@ -200,7 +217,7 @@ export function GarmentSheet({ garment, config, onClose }: { garment: Garment; c
               Restore original rotation
             </button>
           )}
-          <button className="pill pill-sm" onClick={() => photoInput.current?.click()} disabled={busy || enhancing} title={enhancing ? "Wait for the enhancement to finish" : undefined}>New photo</button>
+          <button className="pill pill-sm" onClick={() => photoInput.current?.click()} disabled={busy || enhancing || locked} title={enhancing ? "Wait for the enhancement to finish" : undefined}>New photo</button>
           <input
             ref={photoInput}
             type="file"
@@ -212,20 +229,36 @@ export function GarmentSheet({ garment, config, onClose }: { garment: Garment; c
               if (f) void replacePhoto(f);
             }}
           />
-          <button className="pill pill-sm" onClick={relabel} disabled={busy || working || !g.image}>Ask the AI again</button>
+          <button className="pill pill-sm" onClick={relabel} disabled={busy || working || locked || !g.image}>Ask the AI again</button>
         </div>
       </div>
 
+      {locked && (
+        <p className="notice" role="status">
+          New looks are being built from your pieces, so this one's details are locked until that finishes. You can pause or stop the build on the Wardrobe page.
+        </p>
+      )}
+      {check && !locked && (
+        <div className="notice stack-8" role="status">
+          <span>
+            This sounds like a {check.sounds_like}, but its {check.field} is “{label(String(g[check.field]))}”. The wrong {check.field} leads to odd looks.
+          </span>
+          <span className="row gap-8 wrap">
+            <button className="pill pill-sm pill-dark" onClick={() => answerCheck(true)} disabled={busy}>Change to {label(check.value)}</button>
+            <button className="pill pill-sm" onClick={() => answerCheck(false)} disabled={busy}>Keep {label(String(g[check.field]))}</button>
+          </span>
+        </div>
+      )}
       {g.status === "paused" && (
         <div className="notice row-between">
           <span>{g.image ? "Paused. It hasn't been labelled yet." : "Paused. Its background hasn't been removed yet."}</span>
-          <button className="text-btn" onClick={start} disabled={busy}>Start this one</button>
+          <button className="text-btn" onClick={start} disabled={busy || locked}>Start this one</button>
         </div>
       )}
       {g.status === "failed" && (
         <div className="notice row-between">
           <span>Didn't work: {g.error}</span>
-          <button className="text-btn" onClick={retry} disabled={busy}>Try again</button>
+          <button className="text-btn" onClick={retry} disabled={busy || locked}>Try again</button>
         </div>
       )}
       {g.status === "ready" && g.error && <p className="notice">{g.error}</p>}
@@ -298,7 +331,7 @@ export function GarmentSheet({ garment, config, onClose }: { garment: Garment; c
         </div>
       )}
 
-      <div className="form-rows edit-form">
+      <fieldset className="form-rows edit-form plain-fieldset" disabled={locked}>
         <label className="form-row">
           <span className="small muted">Name</span>
           <input className="field" value={String(value("name") ?? "")} onChange={(e) => set("name", e.target.value)} />
@@ -345,10 +378,10 @@ export function GarmentSheet({ garment, config, onClose }: { garment: Garment; c
           </label>
         )}
         <label className="form-row">
-          <span className="small muted">Laundry group</span>
+          <span className="small muted">Wear limit</span>
           <select value={String(value("wear_group") ?? "")} onChange={(e) => set("wear_group", e.target.value)}>
             {!value("wear_group") && <option value="">Choose…</option>}
-            {Object.keys(config?.wear_groups ?? {}).map((w) => <option key={w} value={w}>{label(w)}</option>)}
+            {Object.entries(config?.wear_groups ?? {}).map(([w, r]) => <option key={w} value={w}>{label(w)}: {times(r.weekly_limit)}</option>)}
           </select>
           <Mark k="wear_group" />
         </label>
@@ -383,7 +416,7 @@ export function GarmentSheet({ garment, config, onClose }: { garment: Garment; c
             </div>
           </div>
         ))}
-      </div>
+      </fieldset>
 
       <div className="sheet-cta stack-8 edit-cta">
         <div className="cta-pair">
@@ -396,7 +429,7 @@ export function GarmentSheet({ garment, config, onClose }: { garment: Garment; c
             </button>
           )}
         </div>
-        <button className="text-btn danger" onClick={() => setDeleting(true)} disabled={busy}>Delete this piece</button>
+        <button className="text-btn danger" onClick={() => setDeleting(true)} disabled={busy || locked}>Delete this piece</button>
       </div>
       {deleting && (
         <ConfirmDialog title="Delete this piece?" action="Delete" danger onAnswer={remove}>

@@ -44,7 +44,12 @@ A build can be paused or stopped. Looks change only when it finishes, and finish
 The model proposes; code decides:
 
 - `validate_outfits.py`: complete, no duplicates, known tags, sensible layers.
-- `pairing.py`: leggings only for workouts, gym bottoms only with sporty shoes, no puffer vest with a dress, no cardigan over wide sleeves.
+- `warmth.py`: a look's temperature range reaches as high as its pieces allow (a tee with shorts: warm and hot).
+- `pairing.py`: leggings only for workouts, sporty bottoms only with sporty shoes, no cropped top with leggings, no sneakers, hiking boots or puffer vest with a dress, no cardigan over wide sleeves, one sweater or hoodie at a time, nothing but a cardigan or outerwear with a dress. Looks made before a rule are hidden, and dropped by the next build.
+
+The rules depend on the labels, so a label that contradicts a piece's name (a "sweater" in the base layer) is flagged for you to change or keep. A label you set yourself is never questioned.
+
+Each step of a build is one AI request around up to 8 pieces, and the last step is the analysis. While it runs, pieces can't be edited or deleted (the API answers 409); pausing or stopping unlocks them. Week and Lookbook stay usable.
 
 Correcting a piece re-checks its looks. Deleting one swaps in a recorded substitute, or removes the look.
 
@@ -55,9 +60,22 @@ The analysis combines statistics with text from the model. Each purchase idea is
 Built in the browser (`planner.ts`) for this week and the next, Monday first, weekdays only unless the weekend is included. Days that have passed keep the look they had (remembered per browser).
 
 - Each day needs a look for its occasion and its "feels like" temperature between 8:00 and 20:00.
-- A piece appears at most `weekly_limit` times a week (`config/wear_rules.yaml`).
+- A piece appears at most `weekly_limit` times a week; see below.
 - Locked and picked days are fixed; the rest are planned around them.
 - If nothing fits, the temperature or occasion is relaxed and the day says so. Otherwise it stays open, with the reason.
+
+### Wear limit
+
+There is no laundry tracking. Each piece belongs to a wear group (tops, jeans, shoes, ...) with a `weekly_limit` in `config/wear_rules.yaml`, and the planner counts how often the piece is planned from Monday to Sunday.
+
+| | Follows the limit |
+|---|---|
+| Weekly plan, Swap, Shuffle, "Something else" | Always |
+| "Wear today", "Add to a day" | Asks first if a piece would go over; the week then shows a warning |
+
+- Counting starts again each Monday, whatever day you do the laundry.
+- It counts planned looks, not what was really worn.
+- `wears_before_wash` and `laundry_weekdays` don't affect the plan. The wardrobe analysis uses them to estimate whether you have enough clean clothes.
 
 The plan is saved to the backend with a revision number, so devices don't overwrite each other.
 Weather comes from Open-Meteo, for your location, a city you pick, or the default in `config/preferences.yaml`.

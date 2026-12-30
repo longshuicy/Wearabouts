@@ -27,7 +27,7 @@ const CATS: { id: Category | "all"; label: string }[] = [
 // The Wardrobe Audit — collection plus editorial analysis, in the spec's order.
 export default function Wardrobe() {
   const { data, error, reload } = useWardrobe();
-  const [cat, setCat] = useState<Category | "all">("all");
+  const [cat, setCat] = useState<Category | "all" | "check">("all");
   const [allLinks, setAllLinks] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
   const [uploading, setUploading] = useState<{ now: number; of: number } | null>(null);
@@ -90,9 +90,12 @@ export default function Wardrobe() {
   const name = (id: string) => garmentById.get(id)?.name ?? id;
   const looksWith = (id: string) => outfits.filter((o) => o.garments.includes(id));
   const cats = CATS.filter((c) => c.id === "all" || garments.some((g) => g.category === c.id));
-  const items = cat === "all" ? garments : garments.filter((g) => g.category === cat);
+  const needsCheck = garments.filter((g) => (g.status === "ready" && g.reviewed === false) || g.label_check);
+  const shownCat = cat === "check" && !needsCheck.length ? "all" : cat; // the last one was just checked
+  const items = shownCat === "all" ? garments : shownCat === "check" ? needsCheck : garments.filter((g) => g.category === shownCat);
   const links = analysis?.missing_links ?? [];
   const toCheck = garments.filter((g) => g.status === "ready" && g.reviewed === false).length;
+  const odd = garments.filter((g) => g.label_check).length;
   const working = garments.filter((g) => g.status === "processing" || g.status === "labelling").length;
   const open = openId ? garmentById.get(openId) ?? null : null;
   const valueLabel = (facet: string, v: string) => (facet === "occasion" && config ? occasionLabel(config, v) : capitalize(v.replace(/-/g, " ")));
@@ -105,6 +108,7 @@ export default function Wardrobe() {
         <p className="muted small">
           {garments.length} {garments.length === 1 ? "piece" : "pieces"}, {outfits.length} {outfits.length === 1 ? "look" : "looks"} between them.
           {toCheck > 0 && ` ${toCheck} new ${toCheck === 1 ? "piece" : "pieces"} to check.`}
+          {odd > 0 && ` ${odd} ${odd === 1 ? "has a label that doesn't" : "have a label that doesn't"} fit the name.`}
           {working > 0 && ` Working on ${working}…`}
         </p>
       </header>
@@ -145,10 +149,15 @@ export default function Wardrobe() {
         {uploadError && <p className="notice" role="alert">{uploadError}</p>}
         <div className="pill-scroll" role="group" aria-label="Category">
           {cats.map((c) => (
-            <button key={c.id} className={`pill ${cat === c.id ? "is-on" : ""}`} aria-pressed={cat === c.id} onClick={() => setCat(c.id)}>
+            <button key={c.id} className={`pill ${shownCat === c.id ? "is-on" : ""}`} aria-pressed={shownCat === c.id} onClick={() => setCat(c.id)}>
               {c.label}
             </button>
           ))}
+          {needsCheck.length > 0 && (
+            <button className={`pill ${shownCat === "check" ? "is-on" : ""}`} aria-pressed={shownCat === "check"} onClick={() => setCat("check")}>
+              Needs a check ({needsCheck.length})
+            </button>
+          )}
         </div>
         <div className="garment-grid">
           {items.map((g) => (
@@ -303,5 +312,6 @@ function tileStatus(g: Garment): string | null {
   if (g.status === "failed") return "Failed";
   if (g.status === "paused" || g.enhance_status === "paused") return "Paused";
   if (g.status === "ready" && g.reviewed === false) return "Check me";
+  if (g.label_check) return "Check label";
   return null;
 }

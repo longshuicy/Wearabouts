@@ -455,6 +455,18 @@ button.edit-art:hover, button.edit-art:focus-visible { border-color: var(--dash)
 
 /* Wardrobe: building looks */
 .looks-panel { padding: 12px 14px; border: 1px solid var(--hairline); border-radius: 6px; background: var(--surface); }
+.build-banner { gap: 12px; }
+.build-banner .spinner { flex: none; }
+.build-steps summary { cursor: pointer; color: var(--muted); padding: 4px 0; width: fit-content; }
+.build-steps ol { margin: 6px 0 0; padding-left: 28px; max-height: 260px; overflow: auto; line-height: 1.5; color: var(--muted); }
+.build-steps li { padding: 3px 0; }
+.build-steps .is-now { color: var(--text); font-weight: 500; }
+.plain-fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+.plain-fieldset:disabled { opacity: 0.55; }
+.limits { margin: 0; }
+.limits > div { padding: 8px 0; border-bottom: 1px solid var(--hairline); font-size: 14px; }
+.limits dd { margin: 0; }
+.limits-notes { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; }
 .rules-field { width: 100%; min-height: 64px; padding: 10px 12px; line-height: 1.5; resize: vertical; font-family: inherit; }
 .instructions { margin-top: 6px; }
 .builtin summary { cursor: pointer; color: var(--muted); padding: 4px 0; width: fit-content; }

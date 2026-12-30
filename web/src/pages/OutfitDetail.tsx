@@ -1,12 +1,15 @@
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { BackIcon, HeartIcon } from "../components/Icons";
+import { ConfirmDialog } from "../components/ConfirmDialog";
 import { LookView } from "../components/LookView";
+import { times } from "../components/WearLimits";
 import { useUnits } from "../components/WeatherLine";
 import { useWardrobe } from "../data/WardrobeProvider";
 import { capitalize, nextDays, parseKey, todayKey } from "../lib/dates";
 import { deg } from "../lib/units";
-import { occasionLabel } from "../planner/planner";
+import { listDays, occasionLabel, type WearConflict } from "../planner/planner";
+import { useWearConflicts } from "../planner/usePlan";
 import { useStore } from "../store/store";
 
 // Outfit detail: composition, garments, note, substitutions, and what to do with it.
@@ -18,6 +21,9 @@ export default function OutfitDetail() {
   const navigate = useNavigate();
   const [picker, setPicker] = useState(false);
   const [added, setAdded] = useState<string | null>(null);
+  const conflictsOn = useWearConflicts();
+  // Waiting for a yes, because a piece would go over its weekly limit.
+  const [asking, setAsking] = useState<{ conflicts: WearConflict[]; date: string; go: () => void } | null>(null);
 
   if (!data?.config) return <p className="page loading">Finding that look…</p>;
   const o = id ? data.outfitById.get(id) : undefined;
@@ -39,15 +45,22 @@ export default function OutfitDetail() {
   (o.facets.occasion ?? []).slice(0, 1).forEach((v) => similar.append("f", `occasion:${v}`));
   (o.facets.temperature ?? []).forEach((v) => similar.append("f", `temperature:${v}`));
 
-  const wearToday = () => {
-    dispatch({ type: "pick", date: todayKey(), outfit: o.id });
-    navigate(`/day/${todayKey()}`);
+  const checked = (date: string, go: () => void) => {
+    const conflicts = conflictsOn(date, o);
+    if (conflicts.length) setAsking({ conflicts, date, go });
+    else go();
   };
-  const addTo = (date: string) => {
-    dispatch({ type: "lock", date, outfit: o.id });
-    setPicker(false);
-    setAdded(date);
-  };
+  const wearToday = () =>
+    checked(todayKey(), () => {
+      dispatch({ type: "pick", date: todayKey(), outfit: o.id });
+      navigate(`/day/${todayKey()}`);
+    });
+  const addTo = (date: string) =>
+    checked(date, () => {
+      dispatch({ type: "lock", date, outfit: o.id });
+      setPicker(false);
+      setAdded(date);
+    });
 
   return (
     <div className="page outfit">
@@ -81,6 +94,22 @@ export default function OutfitDetail() {
           )}
         </div>
       </LookView>
+      {asking && (
+        <ConfirmDialog
+          title="Over the wear limit"
+          action="Add it anyway"
+          onAnswer={(ok) => {
+            setAsking(null);
+            if (ok) asking.go();
+          }}
+        >
+          {asking.conflicts.map((c) => (
+            <p key={c.garment.id} className="small">
+              <strong>{c.garment.name}</strong> is already on {listDays(c.dates.filter((d) => d !== asking.date))} that week. Its limit is {times(c.limit)}.
+            </p>
+          ))}
+        </ConfirmDialog>
+      )}
     </div>
   );
 }
