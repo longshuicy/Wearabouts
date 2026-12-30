@@ -9,6 +9,7 @@ import LookEditor from "./pages/LookEditor";
 import OutfitDetail from "./pages/OutfitDetail";
 import Day from "./pages/Day";
 import Wardrobe from "./pages/Wardrobe";
+import Magazine from "./pages/Magazine";
 import Settings from "./pages/Settings";
 import Week from "./pages/Week";
 import { StoreProvider } from "./store/store";
@@ -43,6 +44,7 @@ export default function App() {
                     <Route path="/outfit/:id/edit" element={<LookEditor />} />
                     <Route path="/look/new" element={<LookEditor />} />
                     <Route path="/wardrobe" element={<Wardrobe />} />
+                    <Route path="/magazine" element={<Magazine />} />
                     <Route path="/settings" element={<Settings />} />
                     <Route path="*" element={<Navigate to="/week" replace />} />
                   </Routes>

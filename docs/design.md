@@ -13,7 +13,7 @@ A quiet fashion magazine about clothes you already own.
 
 ## Pictures
 
-Cut-outs on warm white with soft shadows, at real-life proportions. Tops are sized by the body, not the sleeves. In the Wardrobe grid, shoes, bags and jewelry are smaller than clothes, but not to scale, so an earring can still be seen.
+Cut-outs on warm white with soft shadows, at real-life proportions, except that in looks jewelry, bags and small accessories are drawn a little larger, to be seen. Tops are sized by the body, not the sleeves. In the Wardrobe grid, shoes, bags and jewelry are smaller than clothes, but not to scale, so an earring can still be seen.
 Arrangements vary from look to look but stay the same for each look. A piece without a photo is a simple silhouette.
 
 ## Type and colour
@@ -31,6 +31,7 @@ Cormorant Garamond for headings, Inter for everything else. Colours are variable
 
 - **Week, Day, Lookbook**: what to wear, and every look to choose from.
 - **Wardrobe**, in four tabs. Collection opens with every piece as a small picture, sized to fit the screen, with search, sort and category filters; "Large" shows names. "Select" picks several pieces and opens Build a look with them. Analysis answers one question at a time: your style, inspiration, how you use it, what's missing. Laundry shows how often to wash, with rules you can change next to the numbers. New looks is where looks are built.
+- **Magazine**, opened from the Wardrobe page: the wardrobe on paper, shown as spreads. Each section opens with a full page; favorite looks get a page each. Always light, whatever the theme.
 - **Settings**, in three tabs: AI models, Your style, Photos. Written rules stay folded until opened.
 
 A running or paused build shows on every Wardrobe tab. Otherwise the panel is only on the New looks tab, and a failed build leaves a dot there.

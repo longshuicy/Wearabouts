@@ -8,7 +8,7 @@ import { useUnits } from "../components/WeatherLine";
 import { useWardrobe, type Wardrobe } from "../data/WardrobeProvider";
 import type { Outfit } from "../data/types";
 import { capitalize } from "../lib/dates";
-import { deg } from "../lib/units";
+import { deg, tempSpan } from "../lib/units";
 import { occasionLabel } from "../planner/planner";
 
 const FACETS = ["occasion", "temperature", "weather", "palette", "style", "comfort", "effort", "made", "garment"] as const;
@@ -165,12 +165,6 @@ export default function Lookbook() {
       )}
     </div>
   );
-}
-
-/** "Warm", or "Mild to hot" when it covers more than one band (they are in order, coldest first). */
-function tempSpan(o: Outfit) {
-  const t = o.facets.temperature ?? [];
-  return capitalize(t.length > 1 ? `${t[0]} to ${t[t.length - 1]}` : (t[0] ?? ""));
 }
 
 function LookCard({ o, data, tags }: { o: Outfit; data: Wardrobe; tags: string[] }) {

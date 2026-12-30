@@ -7,8 +7,8 @@ import { isExtra } from "../data/categories";
 import { useWardrobe } from "../data/WardrobeProvider";
 import type { Garment } from "../data/types";
 import { api } from "../lib/api";
-import { colorMix } from "../lib/colors";
 import { capitalize } from "../lib/dates";
+import { wardrobeProfile } from "../lib/profile";
 import { occasionLabel } from "../planner/planner";
 
 // What the wardrobe says about you, in four parts that answer one question each (?part=...).
@@ -269,23 +269,9 @@ function Outside({ href, children }: { href: string; children: ReactNode }) {
   return <a className="text-link" href={href} target="_blank" rel="noreferrer">{children} ↗</a>;
 }
 
-const DRESSINESS = ["Very casual", "Casual", "Smart casual", "Dressy", "Formal"];
-
-/** The profile that needs no AI: colors, styles, dressiness, patterns and shapes, counted from the labels. */
+/** The profile that needs no AI, counted from the labels. */
 function Numbers({ garments }: { garments: Garment[] }) {
-  const colors = colorMix(garments);
-  const count = (label: (g: Garment) => string[]) => {
-    const n = new Map<string, number>();
-    for (const g of garments) for (const v of new Set(label(g))) if (v) n.set(v, (n.get(v) ?? 0) + 1);
-    return [...n].sort((x, y) => y[1] - x[1]);
-  };
-  const dressy = count((g) => (g.formality ? [DRESSINESS[g.formality - 1]] : [])).sort((x, y) => DRESSINESS.indexOf(x[0]) - DRESSINESS.indexOf(y[0]));
-  const bars: [string, [string, number][]][] = [
-    ["Styles", count((g) => g.styles ?? [])],
-    ["Dressiness", dressy],
-    ["Patterns", count((g) => [g.pattern?.toLowerCase()])],
-    ["Shapes", count((g) => [g.silhouette?.toLowerCase()])],
-  ];
+  const { colors, bars } = wardrobeProfile(garments);
   return (
     <div className="stack-16">
       {colors.length > 0 && (
@@ -297,7 +283,7 @@ function Numbers({ garments }: { garments: Garment[] }) {
         </div>
       )}
       <div className="bar-groups">
-        {bars.filter(([, rows]) => rows.length).map(([title, rows]) => (
+        {bars.map(([title, rows]) => (
           <div key={title} className="stack-6">
             <h3 className="card-title">{title}</h3>
             {rows.slice(0, 5).map(([text, n]) => (
