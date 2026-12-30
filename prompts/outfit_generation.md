@@ -39,6 +39,7 @@ These are checked afterwards, and looks that break them are thrown away:
 Also:
 
 - Over a dress, prefer a trench, a wool coat or a neat denim jacket. No fleece, windbreaker or puffer with a dressy dress.
+- Tights are an accessory, not leggings: they go under a dress or a skirt, and are a good way to wear one on chilly and mild days. Never under trousers or jeans, with sandals, or on warm and hot days. At most one pair.
 - Keep pieces at a similar formality: no more than one step of `formality` between neighbours, shoes included, unless the contrast is clearly on purpose.
 - Every layer needs a reason: warmth, or shape. If a look is better without it, leave it out.
 

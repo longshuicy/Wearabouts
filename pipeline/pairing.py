@@ -9,7 +9,8 @@
   yet, assume they might be wide.
 - One pullover at a time: no sweater, sweatshirt or hoodie over another, and no two cardigans. This
   goes by what the piece is called too, because a sweater labelled "base" still doesn't fit under one.
-- A dress is worn without a bottom, and the only top that goes with it is a cardigan.
+- A dress is worn without a bottom, and the only top that goes with it is a cardigan. Tights are an
+  accessory, not a bottom, so they do go under one; athletic tights are leggings.
 
 `label_check` finds labels that contradict a piece's own name, since the rules depend on them.
 """
@@ -21,6 +22,7 @@ import re
 WORKOUT_OCCASION = "active"
 
 _LEGGINGS = re.compile(r"\b(leggings?|tights|yoga pants|track ?pants|athletic (\w+ )?(pants|joggers))\b")
+_TIGHTS = re.compile(r"\b(tights|stockings|pantyhose)\b")
 _GYM = re.compile(r"\b(athletic|gym|running|workout|yoga|sweatpants|joggers?|bike shorts)\b")
 _CROPPED = re.compile(r"\b(crop|cropped|bralette|sports bra)\b")
 _SPORT_SHOES = re.compile(r"\b(sneakers?|trainers?|running|hiking|hikers?|trail|tennis|athletic|gym)\b")
@@ -46,6 +48,11 @@ def _text(g: dict, *keys: str) -> str:
 def is_leggings(g: dict) -> bool:
     """Also under the names the labelling model gives them, such as "athletic joggers"."""
     return g.get("category") == "bottom" and bool(_LEGGINGS.search(_text(g)))
+
+
+def is_tights(g: dict) -> bool:
+    """Worn under a dress or skirt. Those labelled as a bottom are leggings."""
+    return g.get("category") == "accessory" and bool(_TIGHTS.search(_text(g)))
 
 
 def is_gym_bottom(g: dict) -> bool:
@@ -99,6 +106,9 @@ def label_check(g: dict) -> dict | None:
         for value, words in _EXTRAS.items():
             if category != value and (found := words.search(what)):
                 return {"field": "category", "sounds_like": found.group(), "value": value}
+        if (category == "bottom" and _TIGHTS.search(what) and not _GYM.search(_text(g))
+                and "sporty" not in (g.get("styles") or [])):
+            return {"field": "category", "sounds_like": "pair of tights", "value": "accessory"}
         if category in ("top", "bottom") and _DRESS.search(name):
             return {"field": "category", "sounds_like": "dress", "value": "dress"}
         if category == "dress" and _TOP.search(name) and not _DRESS.search(name):

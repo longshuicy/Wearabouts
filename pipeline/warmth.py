@@ -2,12 +2,14 @@
 
 Models play safe: they give a tee with shorts one narrow band, often "mild". This widens the range
 upwards where the pieces allow it, and never makes a look colder. Looks with outerwear, or with a
-piece whose warmth isn't labelled, keep the range they have.
+piece whose warmth isn't labelled, keep the range they have. Tights are for mild days at most.
 """
 
 from __future__ import annotations
 
 import re
+
+from .pairing import is_tights
 
 HOT, WARM, MILD = 35, 26, 20  # °C, "feels like"
 _SHORTS = re.compile(r"\bshorts\b")
@@ -27,6 +29,8 @@ def warmest(pieces: list[dict]) -> int | None:
     if len(upper) == 1 and upper[0]["warmth"] <= 2 and upper[0].get("layer") != "mid":
         summery = all(g["warmth"] <= 2 and "summer" in (g.get("seasons") or []) for g in body)
         boots = any(g.get("category") == "shoes" and _BOOTS.search(_text(g)) for g in pieces)
+        if any(is_tights(g) for g in pieces):
+            return MILD
         return HOT if summery and not boots else WARM
     return MILD if all(g["warmth"] <= 3 for g in upper) else None
 

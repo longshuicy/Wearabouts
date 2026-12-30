@@ -63,7 +63,8 @@ types:
     belt: [belt]
     gloves: [gloves, mittens]
     sunglasses: [sunglasses, glasses]
-    socks: [socks, tights, stockings]
+    tights: [tights, stockings, pantyhose]
+    socks: [socks]
     hair accessory: [headband, hair clip, scrunchie, hair]
   jewelry:
     necklace: [necklace, pendant, chain, choker]

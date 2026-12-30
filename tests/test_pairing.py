@@ -174,3 +174,26 @@ def test_persona_is_built_in_and_can_be_added_to(env):  # noqa: F811
     assert "minimalist, elegant stylist" in plain and "{{" not in plain
     assert "minimalist, elegant stylist" in own and "You love {{OCCASIONS}} linen." in own
     assert "minimalist" in c.get("/api/prompts").json()["persona"]
+
+
+def test_tights_go_under_a_dress_but_leggings_do_not():
+    dress = g("dress", "dress", "wrap dress", sleeves="short", layer="base", warmth=2, seasons=["summer"])
+    tights = g("tights", "accessory", "tights", name="Sheer black tights")
+    assert not pairing_problems([dress, tights, FLATS]) and pairing_problems([dress, LEGGINGS, FLATS])
+    look = {"id": "l", "name": "L", "garments": ["dress", "tights", "flat"], "temp_c": [10, 18],
+            "facets": {"occasion": ["workday"]}}
+    kept, _ = validate_all([look], [dress, tights, FLATS])
+    assert kept[0]["garments"] == look["garments"] and kept[0]["facets"]["occasion"] == ["workday"]
+    assert kept[0]["temp_c"] == [10, 20]  # without tights this dress would reach hot days
+
+
+@pytest.mark.parametrize("piece,flagged", [
+    (g("x", "bottom", "leggings", name="Sheer black tights"), True),
+    (g("x", "bottom", "leggings", name="Black running tights"), False),
+    (g("x", "bottom", "leggings", name="Black tights", styles=["sporty"]), False),
+    (g("x", "bottom", "leggings", name="Black tights", user_set=["category"]), False),
+    (g("x", "accessory", "tights", name="Black tights"), False),
+])
+def test_tights_labelled_as_a_bottom_are_flagged(piece, flagged):
+    found = label_check(piece)
+    assert (found is not None and found["value"] == "accessory") is flagged
