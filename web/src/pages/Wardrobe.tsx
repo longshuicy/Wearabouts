@@ -10,6 +10,7 @@ import { PauseButton } from "../components/PauseButton";
 import { TypePills } from "../components/TypePills";
 import { Overview } from "../components/Overview";
 import { WardrobeAnalysis } from "../components/WardrobeAnalysis";
+import { Hamper } from "../components/Hamper";
 import { LaundryPaceTable } from "../components/LaundryPace";
 import { LooksPanel } from "../components/LooksPanel";
 import { canBeInLook, CATEGORIES, isExtra, MAX_PIECES } from "../data/categories";
@@ -30,8 +31,8 @@ const VIEW_KEY = "wearabouts:wardrobe-view";
 const TABS = ["collection", "analysis", "laundry", "looks"] as const;
 type Tab = (typeof TABS)[number];
 
-// Four tabs: the pieces (Collection), what the AI makes of them (Analysis, ?tab=analysis), how often to wash
-// them (Laundry, ?tab=laundry) and building looks from them (New looks, ?tab=looks). The other tabs show a build only while it
+// Four tabs: the pieces (Collection), what the AI makes of them (Analysis, ?tab=analysis), what needs
+// washing (Laundry, ?tab=laundry) and building looks from them (New looks, ?tab=looks). The other tabs show a build only while it
 // is running or paused, because pieces are locked then; a failed one just marks the New looks tab.
 export default function Wardrobe() {
   const { data, error, reload } = useWardrobe();
@@ -305,8 +306,8 @@ export default function Wardrobe() {
       {open && <GarmentSheet garment={open} config={config} onClose={() => setOpenId(null)} />}
 
       {tab === "laundry" && (
-        <div id="wardrobe-panel" role="tabpanel" aria-labelledby="tab-laundry" className="stack-16">
-          <p className="analysis-text muted">How often to wash, from your looks and how many wears each piece takes.</p>
+        <div id="wardrobe-panel" role="tabpanel" aria-labelledby="tab-laundry" className="laundry-tab">
+          {config && <Hamper config={config} />}
           {config && <LaundryPaceTable outfits={outfits} garments={garmentById} config={config} />}
           {!!data.analysis?.laundry.length && <h2 className="card-title">Notes from your last analysis</h2>}
           {data.analysis?.laundry.map((l) => <p key={l.title} className="analysis-text"><strong>{l.title}.</strong> {l.note}</p>)}

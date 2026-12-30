@@ -1,5 +1,6 @@
 import { CATEGORIES } from "../data/categories";
-import type { AppConfig, Garment, LaundryRules, Outfit } from "../data/types";
+import type { AppConfig, Garment, LaundryRules, Outfit, WashLog } from "../data/types";
+import { addDays } from "./dates";
 import { readJson } from "./storage";
 
 /** longest: beyond this, worn clothes wait too long. keep: wash with a third left, so there is something to choose from. */
@@ -80,15 +81,82 @@ export function laundryPace(looks: Outfit[], garments: Map<string, Garment>, con
   };
 }
 
+/** The user's rules, with the defaults for the rest. */
+export function laundryRules(own: LaundryRules) {
+  const savedLoad = readJson<number>(LOAD_KEY);
+  return { ...LAUNDRY_DEFAULTS, ...(savedLoad && savedLoad in LOADS && { load: savedLoad }), ...own };
+}
+
 /** The pace in each kind of weather, with the user's own rules, coldest first. */
 export function laundryByWeather(outfits: Outfit[], garments: Map<string, Garment>, defaults: AppConfig, own: LaundryRules) {
   const config = withWears(defaults, own);
-  const savedLoad = readJson<number>(LOAD_KEY);
-  const rules = { ...LAUNDRY_DEFAULTS, ...(savedLoad && savedLoad in LOADS && { load: savedLoad }), ...own };
+  const rules = laundryRules(own);
   const looks = outfits.filter((o) => o.complete !== false);
   const rows = Object.entries(config.temperature_bands_c).map(([band, temps]) => ({
     band, temps, ...laundryPace(looks.filter((o) => o.facets.temperature?.includes(band)), garments, config, rules),
   }));
   const firsts = [...new Set(rows.filter((r) => r.ideal !== null).map((r) => r.first?.toLowerCase()).filter((f): f is string => !!f))];
   return { config, rules, rows, firsts };
+}
+
+// ---------------------------------------------------------------- the hamper
+
+/** How far back wears count; anything older is taken as washed. */
+export const WORN_DAYS = 60;
+
+export interface Hamper {
+  /** pieces that need a wash, in the order they went in */
+  dirty: string[];
+  /** worn, but good for more wears before the wash */
+  again: { id: string; left: number; of: number }[];
+  /** piece → the days it was worn since its last wash */
+  wears: Map<string, string[]>;
+}
+
+/** What is waiting to be washed, from what was worn each day (oldest first). */
+export function hamper(days: [string, string[]][], garments: Map<string, Garment>, config: AppConfig, wash: WashLog): Hamper {
+  const wears = new Map<string, string[]>();
+  const dirty: string[] = [];
+  const limit = (id: string) => wearsPerWash(garments.get(id)!, config);
+  for (const [date, ids] of days) {
+    for (const id of new Set(ids)) {
+      if (!garments.has(id) || limit(id) === Infinity) continue;
+      if (wash.washed[id] >= date || wash.unworn[date]?.includes(id)) continue;
+      const worn = [...(wears.get(id) ?? []), date];
+      wears.set(id, worn);
+      if (worn.length === limit(id)) dirty.push(id);
+    }
+  }
+  const again = [...wears].filter(([id, w]) => w.length < limit(id)).map(([id, w]) => ({ id, left: limit(id) - w.length, of: limit(id) }));
+  return { dirty, again, wears };
+}
+
+const recent = <T,>(rec: Record<string, T>, keep: (key: string, value: T) => boolean) =>
+  Object.fromEntries(Object.entries(rec).filter(([k, v]) => keep(k, v)));
+
+/** These pieces were washed today: everything worn up to yesterday is clean again. */
+export function washPieces(wash: WashLog, ids: string[], today: string): WashLog {
+  const oldest = addDays(today, -WORN_DAYS);
+  const covered = addDays(today, -1);
+  return {
+    ...wash,
+    washed: { ...recent(wash.washed, (_, d) => d >= oldest), ...Object.fromEntries(ids.map((id) => [id, covered])) },
+    unworn: recent(wash.unworn, (d) => d >= oldest),
+  };
+}
+
+/** This piece wasn't worn on that day after all. */
+export const notWorn = (wash: WashLog, id: string, date: string): WashLog =>
+  ({ ...wash, unworn: { ...wash.unworn, [date]: [...(wash.unworn[date] ?? []), id] } });
+
+export type Pile = "darks" | "lights" | "colours";
+
+/** Which pile a piece goes in, by the colour there is most of. */
+export function pileOf(g: Garment): Pile {
+  const main = g.colors.reduce<Garment["colors"][number] | null>((a, c) => (!a || (c.share || 0) > (a.share || 0) ? c : a), null);
+  if (!main || !/^#[0-9a-f]{6}$/i.test(main.hex)) return "colours";
+  const rgb = [1, 3, 5].map((i) => parseInt(main.hex.slice(i, i + 2), 16) / 255);
+  const [max, min] = [Math.max(...rgb), Math.min(...rgb)];
+  const light = (max + min) / 2;
+  return light < 0.3 ? "darks" : light > 0.72 && max - min < 0.25 ? "lights" : "colours";
 }

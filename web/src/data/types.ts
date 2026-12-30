@@ -164,6 +164,16 @@ export interface LaundryRules {
   keep?: number;
 }
 
+/** What the user did with the laundry; what was worn follows from the plan. */
+export interface WashLog {
+  /** piece → the last day whose wears that wash covered */
+  washed: Record<string, string>;
+  /** date → planned pieces that weren't worn after all */
+  unworn: Record<string, string[]>;
+  /** split the hamper into darks, lights and colours */
+  sort?: boolean;
+}
+
 export interface AppConfig {
   version: number;
   temperature_bands_c: Record<string, [number, number]>;

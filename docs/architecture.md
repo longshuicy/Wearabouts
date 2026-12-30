@@ -93,7 +93,7 @@ Built in the browser (`planner.ts`) for this week and the next, Monday first, we
 
 ### Wear limit
 
-There is no laundry tracking. Each piece belongs to a wear group (tops, jeans, shoes, ...) with a `weekly_limit` in `config/wear_rules.yaml`, and the planner counts how often the piece is planned from Monday to Sunday.
+The weekly plan doesn't look at what is in the hamper. Each piece belongs to a wear group (tops, jeans, shoes, ...) with a `weekly_limit` in `config/wear_rules.yaml`, and the planner counts how often the piece is planned from Monday to Sunday.
 
 | | Follows the limit |
 |---|---|
@@ -106,7 +106,13 @@ There is no laundry tracking. Each piece belongs to a wear group (tops, jeans, s
 
 ### Laundry
 
-The Laundry tab (`web/src/lib/laundry.ts`) needs no AI. It uses `wears_before_wash` to estimate, for each kind of weather, how many days in a row the current looks last and how often to wash: when a load is full, at most every 14 days, and with a third of the stretch left. The user can change the wears per wash, load, longest wait and how much to keep clean on the tab; the numbers follow at once. Changes are saved with the plan (`laundry`), and the next analysis uses the changed wears too. Jeans use the `jeans` group when the AI labelled them `bottoms`.
+The hamper (`Hamper.tsx`, `hamper()` in `web/src/lib/laundry.ts`) shows what needs washing now. The planned look counts as worn from the day after. A piece goes in once it has been worn `wears_before_wash` times since its last wash; before that it is listed as still good to wear.
+
+- What was worn comes from locked and picked days, then from the looks this browser noted (`wearabouts:worn`, 60 days). Days when the app wasn't opened in this browser can be missing.
+- Washes, "Didn't wear it" and "Sort by colour" are saved with the plan (`wash`), so every device sees them.
+- Sorted by colour, a pile is ready at half a load, since each one fills slowly.
+
+Below it, "How long your clothes last" uses `wears_before_wash` to estimate, for each kind of weather, how many days in a row the current looks last and how often to wash: when a load is full, at most every 14 days, and with a third of the stretch left. The user can change the wears per wash, load, longest wait and how much to keep clean on the tab; the numbers follow at once. Changes are saved with the plan (`laundry`), and the hamper and the next analysis use the changed wears too. None of this needs AI. Jeans use the `jeans` group when the AI labelled them `bottoms`.
 
 ### Saving and weather
 

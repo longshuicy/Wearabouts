@@ -343,12 +343,9 @@ button.garment-row { width: 100%; border-width: 1px 0 0; border-style: solid; bo
 .traits dd { margin: 2px 0 0; font-size: 14px; line-height: 1.55; }
 .analysis-part > * { min-width: 0; }
 .table-scroll { overflow-x: auto; }
-.pace { width: 100%; border-collapse: collapse; font-size: 14px; text-align: left; }
-.pace th, .pace td { padding: 10px 16px 10px 0; border-top: 1px solid var(--hairline); white-space: nowrap; font-weight: 400; }
-.pace thead th { border-top: none; font-size: 13px; color: var(--muted); }
-.pace tbody th { font-weight: 600; }
-.pace tbody th span { font-weight: 400; margin-left: 4px; }
-@media (max-width: 599px) { .pace { font-size: 13px; } .pace th, .pace td { padding-right: 8px; } .pace tbody th span { display: block; margin: 0; } }
+.pace-panel { padding-top: 20px; border-top: 1px solid var(--hairline); }
+.pace-strip { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 16px 20px; font-size: 13px; }
+.pace-strip li { display: flex; flex-direction: column; gap: 4px; }
 .bar-groups { display: grid; gap: 24px 48px; }
 .bar-row { display: grid; grid-template-columns: 110px 1fr 40px; align-items: center; gap: 10px; font-size: 13px; }
 .bar-row > :last-child { text-align: right; }
@@ -526,6 +523,39 @@ button.edit-art:hover, button.edit-art:focus-visible { border-color: var(--dash)
   .select-bar .piece-row:empty { display: none; }
   .collection-bar { column-gap: 8px; }
   .collection-bar select { width: 98px; }
+}
+
+/* The hamper: a basket of what needs washing, and its loads */
+:root { --wicker: #b89b72; --basket: #efe7d8; --basket-back: #e2d6c0; }
+.laundry-tab { display: flex; flex-direction: column; gap: 32px; }
+.hamper { display: grid; gap: 20px 48px; align-items: center; }
+.hamper > * { min-width: 0; }
+.laundry-tab p, .wear-rack { margin: 0; }
+.basket { display: block; width: 100%; max-width: 560px; margin: 0 auto; }
+.basket-shadow { fill: var(--shadow); }
+.basket-lining { fill: var(--basket); }
+.basket-back { fill: var(--basket-back); }
+.basket-wire { fill: none; stroke: var(--wicker); stroke-linecap: round; stroke-linejoin: round; }
+.hamper-drop { animation: hamper-drop 0.55s cubic-bezier(0.3, 0.9, 0.4, 1.1) backwards; }
+@keyframes hamper-drop { from { transform: translateY(-190px); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .hamper-drop { animation: none; } }
+.hamper-tile { display: block; width: 100%; aspect-ratio: 1; padding: 5px; border: 1px solid var(--hairline); border-radius: 4px; background: var(--canvas); }
+.hamper-tile > * { width: 100%; height: 100%; object-fit: contain; }
+.hamper-tile.is-on { border-color: var(--text); box-shadow: 0 0 0 1px var(--text); }
+.wear-rack { list-style: none; padding: 4px 0; display: flex; gap: 10px; overflow-x: auto; }
+.wear-rack li { flex: 0 0 76px; position: relative; text-align: center; }
+.wear-dots { font-size: 10px; letter-spacing: 3px; color: var(--accent); }
+.wear-dots small { font-size: 12px; letter-spacing: 0; }
+.loads { display: grid; gap: 14px; }
+.load-name { margin: 0; font-size: 22px; font-weight: 600; line-height: 1.1; }
+.load-bar { display: block; height: 6px; border-radius: 3px; background: var(--hairline); overflow: hidden; }
+.load-bar > span { display: block; height: 100%; border-radius: 3px; background: var(--accent-fill); }
+.load-pieces { display: grid; grid-template-columns: repeat(auto-fill, minmax(62px, 1fr)); gap: 6px; }
+.load-picked { padding-left: 12px; background: var(--bg); border-radius: 4px; }
+.load-done { margin-top: auto; justify-content: center; }
+@media (min-width: 760px) {
+  .hamper { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); }
+  .loads.is-sorted { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 
 /* Changing the laundry rules next to the numbers they change */
