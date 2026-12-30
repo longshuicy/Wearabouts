@@ -1,10 +1,19 @@
 import { CATEGORIES } from "../data/categories";
-import type { AppConfig, Garment, Outfit } from "../data/types";
+import type { AppConfig, Garment, LaundryRules, Outfit } from "../data/types";
 
-/** Beyond this, worn clothes wait too long before they are washed. */
-const LONGEST_WAIT = 14; // days
-/** Wash with a third of the looks still clean, so there is something to choose from. */
-const KEEP_CLEAN = 1 / 3;
+/** longest: beyond this, worn clothes wait too long. keep: wash with a third left, so there is something to choose from. */
+export const LAUNDRY_DEFAULTS = { load: 15, longest: 14, keep: 33 };
+export type LaundrySettings = typeof LAUNDRY_DEFAULTS;
+
+/** The config with the user's own number of wears per wash. */
+export function withWears(config: AppConfig, { wears = {} }: LaundryRules): AppConfig {
+  return {
+    ...config,
+    wear_groups: Object.fromEntries(Object.entries(config.wear_groups).map(([id, g]) =>
+      [id, g.wears_before_wash && wears[id] ? { ...g, wears_before_wash: wears[id] } : g])),
+  };
+}
+
 /** With fewer days than this, the looks say too little to advise anything. */
 const TOO_FEW = 3; // days
 
@@ -27,9 +36,9 @@ export function wearsPerWash(g: Garment, { wear_groups, default_group_by_categor
   return (wear_groups[group] ?? wear_groups[default_group_by_category[g.category]])?.wears_before_wash ?? Infinity;
 }
 
-/** How long these looks last, one a day, and how often to wash with `perLoad` pieces in a load.
+/** How long these looks last, one a day, and how often to wash.
  * An estimate: each day takes the look whose pieces the other looks need least. */
-export function laundryPace(looks: Outfit[], garments: Map<string, Garment>, config: AppConfig, perLoad: number): LaundryPace {
+export function laundryPace(looks: Outfit[], garments: Map<string, Garment>, config: AppConfig, { load, longest, keep }: LaundrySettings): LaundryPace {
   const wears = new Map<string, number>(); // washable pieces only
   const washable = looks.map((o) => o.garments.filter((id) => {
     const g = garments.get(id);
@@ -60,7 +69,7 @@ export function laundryPace(looks: Outfit[], garments: Map<string, Garment>, con
 
   // What a day adds to the basket: a top is washed after every wear, jeans after every fourth.
   const perDay = washable.reduce((sum, ids) => sum + ids.reduce((s, id) => s + 1 / wears.get(id)!, 0), 0) / washable.length;
-  const ideal = stretch < TOO_FEW ? null : Math.max(1, Math.min(LONGEST_WAIT, Math.round(perLoad / perDay), Math.floor(stretch * (1 - KEEP_CLEAN))));
+  const ideal = stretch < TOO_FEW ? null : Math.max(1, Math.min(longest, Math.round(load / perDay), Math.floor(stretch * (1 - keep / 100))));
   return {
     looks: looks.length, stretch, ideal, load: Math.round((ideal ?? stretch) * perDay),
     first: CATEGORIES.find((c) => c.id === first)?.many ?? null,

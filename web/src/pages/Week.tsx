@@ -51,13 +51,14 @@ export default function Week() {
   return (
     <div className="page week">
       <header className="page-head wrap-between">
-        <div className="stack-6">
-          <span className="eyebrow">The Weekly Edit</span>
+        <div className="page-lead">
           <h1 className="serif page-title">
             {dayMonth(first)} – {dayMonth(last)}
           </h1>
-          <p className="muted small">{capitalize(summary)}.</p>
-          <ForecastPlace />
+          <div>
+            <span className="muted small">{capitalize(summary)}.</span>
+            <ForecastPlace />
+          </div>
         </div>
         <div className="row gap-8 wrap desktop-only">
           <button className="pill" onClick={() => setSheet("routine")}>Edit routine</button>
@@ -152,7 +153,8 @@ export default function Week() {
 
 function DayCard({ day, config }: { day: PlannedDay; config: AppConfig }) {
   const { data } = useWardrobe();
-  const { dispatch } = useStore();
+  const { dispatch, routine } = useStore();
+  const usual = routine[weekdayOf(day.date)];
   const o = day.outfit;
   const pieces = o ? o.garments.map((id) => data!.garmentById.get(id)).filter((g) => !!g) : [];
   const locked = day.status === "locked";
@@ -175,7 +177,17 @@ function DayCard({ day, config }: { day: PlannedDay; config: AppConfig }) {
         {o ? <FlatLay garments={pieces} small label={o.name} /> : <div className="day-reason">{day.reason}</div>}
       </Link>
       <div className="day-text">
-        <span className="serif occasion-small">{occasionLabel(config, day.occasion)}</span>
+        {day.past ? <span className="serif occasion-small">{occasionLabel(config, day.occasion)}</span> : (
+          <select
+            className="serif occasion-small occasion-select"
+            aria-label={`Occasion for ${shortDay(day.date)}`}
+            title={`Change the occasion for this day only${locked ? ". This also unlocks it" : ""}`}
+            value={day.occasion}
+            onChange={(e) => dispatch({ type: "special", date: day.date, occasion: e.target.value === usual ? null : e.target.value })}
+          >
+            {config.occasions.map((x) => <option key={x.id} value={x.id}>{x.label}{x.id === usual ? " (routine)" : ""}</option>)}
+          </select>
+        )}
         {o && (
           <Link className="serif day-name" to={`/day/${day.date}`}>{o.name}</Link>
         )}

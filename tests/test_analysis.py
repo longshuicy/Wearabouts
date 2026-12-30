@@ -52,3 +52,10 @@ def test_a_failing_model_is_reported(monkeypatch):
 
     monkeypatch.setattr(llm, "call_json", down)
     assert mod.analyze(CLOTHES, [], mod.analysis_args(CHOICE))["failed"] == "lumen 503"
+
+
+def test_own_laundry_rules_reach_the_statistics():
+    def tops(**kw):
+        return next(r for r in mod.analyze(CLOTHES, [], mod.analysis_args(None, **kw))["stats"]["laundry"] if r["by_group"].get("jeans") or r["by_group"].get("bottoms"))
+
+    assert tops(wears={"jeans": 1, "bottoms": 1, "gone": 2})["weekly_capacity"] < tops()["weekly_capacity"]

@@ -116,17 +116,18 @@ export default function OutfitDetail() {
             </div>
           )}
           {error && <p className="notice" role="alert">{error}</p>}
-          {o.handmade && (
-            <div className="row-between">
-              <Link className="text-link" to={`/outfit/${o.id}/edit`}>Edit name and occasions</Link>
-              <button className="text-btn danger" onClick={() => setDeleting(true)}>Delete this look</button>
-            </div>
-          )}
+          <div className="row-between">
+            {o.handmade && <Link className="text-link" to={`/outfit/${o.id}/edit`}>Edit name and occasions</Link>}
+            <button className="text-btn danger" onClick={() => {
+              setError(null);
+              setDeleting(true);
+            }}>Delete this look</button>
+          </div>
         </div>
       </LookView>
       {deleting && (
         <ConfirmDialog title="Delete this look?" action="Delete" danger onAnswer={(ok) => void remove(ok)}>
-          <p className="small"><strong>{o.name}</strong> will be deleted, and taken off any day it’s on. Your pieces stay. This can't be undone.</p>
+          <p className="small"><strong>{o.name}</strong> will be deleted, and taken off any day it’s on. Your pieces stay. This can't be undone.{!o.handmade && " A later build may suggest something similar."}</p>
         </ConfirmDialog>
       )}
       {asking && (
