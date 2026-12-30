@@ -39,9 +39,13 @@ With Docker instead: `make up`, then open http://localhost:8000.
 
 ## AI providers
 
-Anthropic, OpenAI, Google Gemini, NCSA Lumen, or any OpenAI-compatible URL such as a local Ollama. Pick a
+Anthropic, OpenAI, Google Gemini, NCSA Lumen, models on your own computer through Ollama, or any other OpenAI-compatible URL. Pick a
 model for labelling, for looks and for enhancement (OpenAI or Gemini only). Without a labelling model you can
 fill in labels by hand; looks need a model.
+
+To label photos for free on your own computer, install [Ollama](https://ollama.com/download), run
+`ollama pull qwen3-vl:8b` (about 6 GB), add "On this computer (Ollama)" in Settings, and choose the model for
+Labelling. The menu lists the installed models that can see images.
 
 Keys can also come from `.env` (see [.env.example](.env.example)); they are copied into Settings once, on first start.
 
@@ -51,7 +55,7 @@ Everything is stored in `data/`, which git ignores: database, photos, images, ca
 Back up that folder to keep your wardrobe.
 
 - API keys are encrypted, and the browser only sees their last four characters.
-- Labelling and enhancement send the cut-out picture to the provider you chose; looks and analysis send text only.
+- Labelling and enhancement send the cut-out picture to the provider you chose (with Ollama it stays on this computer); looks and analysis send text only.
 - The website asks Open-Meteo for the forecast at your location, and loads its fonts from Google Fonts.
 - There is no login. The server listens on this computer only, so don't expose it to a network.
 

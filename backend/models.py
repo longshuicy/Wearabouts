@@ -127,7 +127,7 @@ class ProviderKey(SQLModel, table=True):
 
     __tablename__ = "providers"
 
-    name: str = Field(primary_key=True)  # claude | openai | gemini | lumen | custom
+    name: str = Field(primary_key=True)  # claude | openai | gemini | lumen | local | custom
     base_url: Optional[str] = None
     key_encrypted: Optional[str] = None
     key_hint: Optional[str] = None  # last four characters, for display

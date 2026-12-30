@@ -859,3 +859,83 @@ def test_relight_undoes_and_applies_the_measured_light():
     assert off.getpixel((5, 5))[0] > 150 > yellow.getpixel((5, 5))[0]
     back = process.relight(off, "off", "auto", light).getpixel((5, 5))
     assert all(abs(a - b) <= 2 for a, b in zip(back, (150, 140, 120, 200)))
+
+
+class FakeReply:
+    def __init__(self, body, status=200):
+        self.body, self.status_code, self.text = body, status, str(body)
+
+    def json(self):
+        return self.body
+
+
+def test_local_models_need_no_key_and_labelling_lists_those_that_see(make_client, monkeypatch):
+    import requests
+
+    asked = []
+
+    def fake_get(url, timeout=0, **kw):
+        asked.append(url)
+        return FakeReply({"models": [
+            {"name": "see:8b", "capabilities": ["completion", "vision"]},
+            {"name": "text:20b", "capabilities": ["completion", "tools"]},
+            {"name": "embed", "capabilities": ["embedding"]},
+            {"name": "old"},  # an older Ollama doesn't say what it can do
+        ]})
+
+    monkeypatch.setattr(requests, "get", fake_get)
+    c, _, _ = make_client()
+    r = c.put("/api/providers/local", json={"base_url": "http://localhost:11434/v1/"})
+    assert r.status_code == 200
+    local = next(p for p in r.json()["providers"] if p["name"] == "local")
+    assert local["ready"] and local["local"] and local["base_url"] == "http://localhost:11434"
+    assert asked == ["http://localhost:11434/api/tags"]
+    assert c.get("/api/providers/local/models", params={"task": "labelling"}).json()["models"] == ["old", "see:8b"]
+    assert c.get("/api/providers/local/models", params={"task": "looks"}).json()["models"] == ["old", "see:8b", "text:20b"]
+    ok = c.patch("/api/settings", json={"labelling": {"provider": "local", "model": "see:8b"}})
+    assert ok.status_code == 200 and ok.json()["ai"]["labelling"] == {"provider": "local", "model": "see:8b"}
+
+
+def ask_local(content, monkeypatch, reply, max_tokens=8000, model="see:8b"):
+    import requests
+
+    sent = []
+    monkeypatch.setattr(requests, "post", lambda url, json, timeout: sent.append((url, json)) or reply)
+    cache = type("NoCache", (), {"get": lambda *a: None, "set": lambda *a: None})()
+    out = llm.call_json(system="s", content=content, schema={"type": "object"}, cache=cache, cache_parts=[],
+                        choice=llm.LLMChoice("local", model, "", "http://localhost:11434"), max_tokens=max_tokens)
+    return out[0], sent
+
+
+def test_local_request_sends_the_photo_and_enough_context(monkeypatch):
+    import base64
+    import io
+
+    buf = io.BytesIO()
+    Image.new("RGBA", (8, 8), (0, 0, 0, 0)).save(buf, "WEBP")
+    reply = FakeReply({"message": {"content": '{"a": 1}'}, "done_reason": "stop"})
+    out, sent = ask_local([llm.image_block(buf.getvalue()), llm.text_block("x")], monkeypatch, reply)
+    url, body = sent[0]
+    assert out == {"a": 1} and url == "http://localhost:11434/api/chat"
+    assert body["options"]["num_ctx"] == 16384 and body["truncate"] is False
+    img = Image.open(io.BytesIO(base64.b64decode(body["messages"][1]["images"][0])))
+    assert img.format == "JPEG" and min(img.getpixel((4, 4))) > 250  # see-through became white, not black
+    _, sent = ask_local([llm.text_block("x" * 90_000)], monkeypatch, reply, max_tokens=32000)
+    assert sent[0][1]["options"]["num_ctx"] == 65536
+
+
+@pytest.mark.parametrize("reply, says", [
+    (FakeReply({"error": "model not found"}, 404), "ollama pull see:8b"),
+    (FakeReply({"message": {"content": '{"a"'}, "done_reason": "length"}), "didn't finish"),
+])
+def test_local_errors_say_what_to_do(monkeypatch, reply, says):
+    with pytest.raises(llm.LLMError, match=says):
+        ask_local([llm.text_block("x")], monkeypatch, reply)
+
+
+def test_local_qwen3_skips_its_thinking(monkeypatch):
+    reply = FakeReply({"message": {"content": "{}"}, "done_reason": "stop"})
+    _, sent = ask_local([llm.text_block("x")], monkeypatch, reply, model="qwen3-vl:8b")
+    assert sent[0][1]["messages"][-1] == {"role": "assistant", "content": "<think>\n\n</think>\n\n"}
+    _, sent = ask_local([llm.text_block("x")], monkeypatch, reply)
+    assert sent[0][1]["messages"][-1]["role"] == "user"

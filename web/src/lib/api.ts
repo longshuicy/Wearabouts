@@ -213,6 +213,8 @@ export interface Provider {
   tasks: Task[];
   defaults: Partial<Record<Task, string>>;
   needs_url: boolean;
+  /** runs on this computer: free, and needs no key */
+  local: boolean;
   pricing: string | null;
   /** where to get a key, and what to know about it */
   keys?: string | null;

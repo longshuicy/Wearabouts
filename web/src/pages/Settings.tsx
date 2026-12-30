@@ -127,7 +127,7 @@ export default function Settings() {
         {tab === "models" && (
           <>
             <Block title="What each model does" text="Pick a provider and a model for each job, then save.">
-              {ready.length === 0 && <p className="notice">Add a key below first.</p>}
+              {ready.length === 0 && <p className="notice">Add a provider below first.</p>}
               {TASKS.map((t) => (
                 <TaskRow
                   key={t.id}
@@ -142,7 +142,7 @@ export default function Settings() {
                 />
               ))}
             </Block>
-            <Block title="Your keys" text="Each key is checked with its provider, then stored encrypted on this computer. This page only ever shows its last four characters.">
+            <Block title="Your providers" text="Each key is checked with its provider, then stored encrypted on this computer. This page only ever shows its last four characters. Models on this computer need no key.">
               {readyFirst.map((p) => (
                 <ProviderRow key={p.name} p={p} busy={busy} run={run} error={errorAt === `key-${p.name}` ? error : null} />
               ))}
@@ -317,18 +317,25 @@ function ProviderRow({ p, busy, run, error }: { p: Provider; busy: string | null
               <a href={p.keys} target="_blank" rel="noreferrer">Create a key on the provider's site</a>, copy it, and paste it here.{p.key_note ? ` ${p.key_note}` : ""}
             </p>
           )}
-          {p.needs_url && (
-            <input className="field" placeholder="Base URL, e.g. http://localhost:11434/v1" value={url} onChange={(e) => setUrl(e.target.value)} />
+          {p.local && (
+            <p className="settings-text">
+              Free, and your photos stay on this computer. Install <a href="https://ollama.com/download" target="_blank" rel="noreferrer">Ollama</a>, then download a model in a terminal, e.g. <code>ollama pull {p.defaults.labelling}</code>. Every model you have installed can then be chosen above.
+            </p>
           )}
-          <input
-            className="field"
-            type="password"
-            autoComplete="off"
-            spellCheck={false}
-            placeholder={p.needs_url ? "API key (if it needs one)" : "Paste your API key"}
-            value={key}
-            onChange={(e) => setKey(e.target.value)}
-          />
+          {p.needs_url && (
+            <input className="field" aria-label={p.local ? "Ollama address" : "Base URL"} placeholder={p.local ? "http://localhost:11434" : "Base URL, e.g. http://localhost:1234/v1"} value={url} onChange={(e) => setUrl(e.target.value)} />
+          )}
+          {!p.local && (
+            <input
+              className="field"
+              type="password"
+              autoComplete="off"
+              spellCheck={false}
+              placeholder={p.needs_url ? "API key (if it needs one)" : "Paste your API key"}
+              value={key}
+              onChange={(e) => setKey(e.target.value)}
+            />
+          )}
           <div className="row">
             <button className="pill pill-dark pill-sm" type="submit" disabled={busy !== null || (!key.trim() && !(p.needs_url && url.trim()))}>
               {mine ? "Checking…" : "Check & save"}
@@ -357,7 +364,7 @@ function TaskRow({
 }) {
   const [provider, setProvider] = useState(current?.provider ?? "");
   const [model, setModel] = useState(current?.model ?? "");
-  const models = useModels(provider || null);
+  const models = useModels(provider || null, task);
   const dirty = provider !== (current?.provider ?? "") || model !== (current?.model ?? "");
 
   return (

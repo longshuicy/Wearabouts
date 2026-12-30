@@ -73,28 +73,31 @@ function AiConfirmDialog({ request, onAnswer }: { request: Request; onAnswer: (o
   const rows = jobs.map((j) => {
     const pick = settings && pickFor(settings, j.task);
     const each = pick && j.images ? settings.image_prices[pick.model] : undefined;
-    return { ...j, pick, cost: each && j.images ? each * j.images : null };
+    return { ...j, pick, cost: each && j.images ? each * j.images : null, free: !!pick?.provider.local };
   });
+  const free = rows.every((r) => r.free);
 
   return (
     <ConfirmDialog title={title} action={action} onAnswer={onAnswer}>
       {note && <p className="small">{note}</p>}
-      <p className="small">This uses AI and may cost money or credits.</p>
+      <p className="small">{free ? "This uses AI on your own computer. It is free, but may take a while." : "This uses AI and may cost money or credits."}</p>
       <ul className="confirm-jobs">
         {rows.map((r) => (
           <li key={r.text}>
             <div className="row-between">
               <strong className="small">{r.text}</strong>
-              <span className="small confirm-cost">{r.cost !== null ? dollars(r.cost) : "Cost not known"}</span>
+              <span className="small confirm-cost">{r.free ? "Free" : r.cost !== null ? dollars(r.cost) : "Cost not known"}</span>
             </div>
             {r.pick && <span className="small muted">{r.pick.provider.label} · {r.pick.model}</span>}
           </li>
         ))}
       </ul>
-      <p className="small muted">
-        {rows.some((r) => r.cost !== null) && "Costs are estimates from list prices. "}
-        Your provider's account shows the exact charge.
-      </p>
+      {!free && (
+        <p className="small muted">
+          {rows.some((r) => r.cost !== null) && "Costs are estimates from list prices. "}
+          Your provider's account shows the exact charge.
+        </p>
+      )}
     </ConfirmDialog>
   );
 }
