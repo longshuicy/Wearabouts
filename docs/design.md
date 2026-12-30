@@ -13,7 +13,7 @@ A quiet fashion magazine about clothes you already own.
 
 ## Pictures
 
-Cut-outs on warm white with soft shadows, at real-life proportions. Tops are sized by the body, not the sleeves.
+Cut-outs on warm white with soft shadows, at real-life proportions. Tops are sized by the body, not the sleeves. In the Wardrobe grid, shoes, bags and jewelry are smaller than clothes, but not to scale, so an earring can still be seen.
 Arrangements vary from look to look but stay the same for each look. A piece without a photo is a simple silhouette.
 
 ## Type and colour

@@ -3,7 +3,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { Working, workingLabel } from "../components/Working";
 import { useAiConfirm } from "../components/AiConfirm";
 import { EnhanceStopped } from "../components/EnhanceStopped";
-import { GarmentArt } from "../components/FlatLay";
+import { GarmentArt, tileScales } from "../components/FlatLay";
 import { GarmentSheet } from "../components/GarmentSheet";
 import { AiMark } from "../components/Icons";
 import { PauseButton } from "../components/PauseButton";
@@ -148,6 +148,7 @@ export default function Wardrobe() {
     : sort === "color" ? newest.sort((a, b) => colorOrder(a) - colorOrder(b))
     : sort === "used" ? newest.sort((a, b) => used(b) - used(a))
     : newest;
+  const scaleOf = tileScales(items);
   const colors = colorMix(inCat);
   const extras = new Set(data.garments.filter(isExtra).map((g) => g.id)); // looks aren't built around those
   const ready = [...(pending?.new ?? []), ...(pending?.changed ?? [])].filter((id) => !extras.has(id)).length;
@@ -271,7 +272,7 @@ export default function Wardrobe() {
           {items.map((g) => (
             <button key={g.id} className={`garment-tile ${chosen?.includes(g.id) ? "is-chosen" : ""}`} onClick={() => tap(g.id)} aria-pressed={chosen ? chosen.includes(g.id) : undefined} disabled={blocked(g)} aria-label={`${g.name}: ${workingLabel(g) ?? tileStatus(g) ?? (chosen ? "select" : "edit")}${g.enhanced ? ", AI-enhanced picture" : ""}`}>
               <div className="garment-tile-art">
-                <GarmentArt g={g} small />
+                <GarmentArt g={g} small scale={scaleOf(g)} />
                 <span className="tile-count" title="Looks this piece appears in">{used(g)}</span>
                 <Working label={workingLabel(g)} />
                 {tileStatus(g) && <span className={`tile-badge is-${tileTone(g)}`}>{tileStatus(g)}</span>}
