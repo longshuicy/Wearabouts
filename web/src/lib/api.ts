@@ -222,6 +222,8 @@ export interface Provider {
   base_url: string | null;
   has_key: boolean;
   key_hint: string | null;
+  /** saved, but it can't be decrypted any more: it has to be entered again */
+  key_unreadable: boolean;
   ready: boolean;
   tested_at: string | null;
 }

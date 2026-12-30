@@ -115,7 +115,20 @@ def provider_key(session: Session, settings: Settings, name: str) -> str:
     row = session.get(ProviderKey, name)
     if not row or not row.key_encrypted:
         return ""
-    return crypto.decrypt(settings, row.key_encrypted)
+    try:
+        return crypto.decrypt(settings, row.key_encrypted)
+    except crypto.KeyUnreadable as e:
+        label = CATALOG.get(name, {}).get("label", name)
+        raise crypto.KeyUnreadable(f"The saved {label} key can't be read any more. Enter it again in Settings.") from e
+
+
+def key_unreadable(session: Session, settings: Settings, name: str) -> bool:
+    """A key is saved, but not with the current data/secret.key or APP_SECRET_KEY."""
+    try:
+        provider_key(session, settings, name)
+    except crypto.KeyUnreadable:
+        return True
+    return False
 
 
 def provider_ready(session: Session, name: str) -> bool:
@@ -201,12 +214,13 @@ def enhance_on(session: Session) -> bool:
     return bool(e.get("enabled")) and bool(e.get("provider")) and provider_ready(session, e["provider"])
 
 
-def view(session: Session) -> dict[str, Any]:
+def view(session: Session, settings: Settings) -> dict[str, Any]:
     """Everything the Settings page shows. No key ever leaves the server."""
     rows = {r.name: r for r in session.exec(select(ProviderKey)).all()}
     providers = []
     for name, info in CATALOG.items():
         r = rows.get(name)
+        unreadable = key_unreadable(session, settings, name)
         providers.append({
             "name": name,
             "label": info["label"],
@@ -220,7 +234,8 @@ def view(session: Session) -> dict[str, Any]:
             "base_url": (r.base_url if r else None) or info.get("base_url"),
             "has_key": bool(r and r.key_encrypted),
             "key_hint": r.key_hint if r else None,
-            "ready": provider_ready(session, name),
+            "key_unreadable": unreadable,
+            "ready": provider_ready(session, name) and not unreadable,
             "tested_at": r.tested_at.isoformat() if r and r.tested_at else None,
         })
     return {"providers": providers, "ai": get_ai(session), "qualities": list(QUALITIES),
@@ -252,7 +267,10 @@ def set_provider(session: Session, settings: Settings, name: str, api_key: str |
     if api_key is not None:
         key = api_key.strip()
     else:
-        key = provider_key(session, settings, name) if row.key_encrypted else ""
+        try:
+            key = provider_key(session, settings, name) if row.key_encrypted else ""
+        except crypto.KeyUnreadable as e:
+            raise SettingsError(str(e)) from e
     if api_key is not None and not key:
         raise SettingsError("paste the API key")
     if test:

@@ -21,6 +21,7 @@ from sqlmodel import Session
 from pipeline import llm, retouch
 
 from .. import ai_settings, jobs
+from ..crypto import KeyUnreadable
 from ..settings import Settings
 from .deps import get_session, get_settings
 
@@ -34,8 +35,9 @@ def wake(request: Request) -> None:
 
 
 @router.get("/settings")
-def get_settings_view(session: Session = Depends(get_session)) -> dict[str, Any]:
-    return ai_settings.view(session)
+def get_settings_view(session: Session = Depends(get_session),
+                      settings: Settings = Depends(get_settings)) -> dict[str, Any]:
+    return ai_settings.view(session, settings)
 
 
 @router.get("/prompts")
@@ -44,7 +46,8 @@ def prompts(session: Session = Depends(get_session)) -> dict[str, str]:
 
 
 @router.patch("/settings")
-def patch_settings(patch: dict[str, Any] = Body(...), session: Session = Depends(get_session)) -> dict[str, Any]:
+def patch_settings(patch: dict[str, Any] = Body(...), session: Session = Depends(get_session),
+                   settings: Settings = Depends(get_settings)) -> dict[str, Any]:
     unknown = set(patch) - {*ai_settings.TASKS, "one_stop", "rules"}
     if unknown:
         raise HTTPException(422, f"unknown settings: {', '.join(sorted(unknown))}")
@@ -53,7 +56,7 @@ def patch_settings(patch: dict[str, Any] = Body(...), session: Session = Depends
     except ai_settings.SettingsError as e:
         raise HTTPException(422, str(e)) from None
     session.commit()
-    return ai_settings.view(session)
+    return ai_settings.view(session, settings)
 
 
 class ProviderIn(BaseModel):
@@ -75,16 +78,17 @@ def put_provider(
     except ai_settings.SettingsError as e:
         raise HTTPException(400, str(e)) from None
     session.commit()
-    return ai_settings.view(session)
+    return ai_settings.view(session, settings)
 
 
 @router.delete("/providers/{name}")
-def delete_provider(name: str, session: Session = Depends(get_session)) -> dict[str, Any]:
+def delete_provider(name: str, session: Session = Depends(get_session),
+                    settings: Settings = Depends(get_settings)) -> dict[str, Any]:
     if name not in ai_settings.CATALOG:
         raise HTTPException(404, f"unknown provider {name!r}")
     ai_settings.remove_provider(session, name)
     session.commit()
-    return ai_settings.view(session)
+    return ai_settings.view(session, settings)
 
 
 @router.get("/providers/{name}/models")
@@ -98,7 +102,10 @@ def provider_models(
         raise HTTPException(404, f"unknown provider {name!r}")
     if not ai_settings.provider_ready(session, name):
         raise HTTPException(409, "add this provider's key first")
-    key = ai_settings.provider_key(session, settings, name)
+    try:
+        key = ai_settings.provider_key(session, settings, name)
+    except KeyUnreadable as e:
+        raise HTTPException(409, str(e)) from None
     choice = llm.LLMChoice(name, "", key, ai_settings.base_url(session, name))
     try:
         ids = llm.list_models(choice, vision=True) if name == "local" and task == "labelling" else llm.list_models(choice)

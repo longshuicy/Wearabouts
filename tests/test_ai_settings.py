@@ -690,6 +690,44 @@ def test_out_of_credit_stops_the_batch(make_client, models_ok, fakes, enhance_fa
     assert run_jobs(app) == 3
 
 
+def test_an_unreadable_key_fails_the_job_and_shows_in_settings(make_client, models_ok, fakes, enhance_fake, monkeypatch):  # noqa: F811
+    c, app, s = make_client()
+    upload(c, "a.jpg", "b.jpg")
+    run_jobs(app)
+    monkeypatch.undo()  # the real choice from Settings; the keys are read from it
+    monkeypatch.setattr(llm, "list_models", lambda choice, timeout=20: ["model-a"])
+    enable_enhance(c)
+    pick = {"provider": "openai", "model": "model-a"}
+    assert c.patch("/api/settings", json={"labelling": pick, "looks": pick}).status_code == 200
+    (s.data_dir / "secret.key").unlink()  # as after restoring only the database
+
+    says = "The saved OpenAI key can't be read any more. Enter it again in Settings."
+    openai = next(p for p in c.get("/api/settings").json()["providers"] if p["name"] == "openai")
+    assert openai["has_key"] and openai["key_unreadable"] and not openai["ready"]
+    r = c.get("/api/providers/openai/models")
+    assert r.status_code == 409 and r.json()["detail"] == says
+    r = c.put("/api/providers/openai", json={"base_url": ""})  # no new key given
+    assert r.status_code == 400 and r.json()["detail"] == says
+
+    assert c.post("/api/enhancement/backfill").json()["queued"] == 2
+    assert run_jobs(app) == 1  # one try stops the batch; before, it was tried forever
+    w = c.get("/api/garments").json()
+    assert w["enhance_stopped"] == {"reason": says, "left": 2}
+    assert all(g["status"] == "ready" and g["image"] for g in w["garments"])
+
+    c.post("/api/garments/a/reprocess?stage=label")
+    assert run_jobs(app) == 1
+    g = c.get("/api/garments/a").json()
+    assert g["status"] == "failed" and g["error"] == says and g["name"]
+    assert c.post("/api/analysis/refresh").status_code == 202
+    assert run_jobs(app) == 1
+    assert c.get("/api/jobs").json()["jobs"] == []
+
+    add_key(c, "openai")  # entered again: works
+    openai = next(p for p in c.get("/api/settings").json()["providers"] if p["name"] == "openai")
+    assert openai["ready"] and not openai["key_unreadable"]
+
+
 def test_stop_notice_can_be_dismissed_or_goes_when_it_works(make_client, models_ok, fakes, enhance_fake, monkeypatch):  # noqa: F811
     c, app, _ = make_client()
     upload(c, "a.jpg")
