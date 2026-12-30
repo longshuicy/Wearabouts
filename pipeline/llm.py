@@ -196,6 +196,8 @@ def call_json(
         raise LLMError(f"{label}: request was declined (refusal); request id {message._request_id}")
     if message.stop_reason == "max_tokens":
         raise LLMError(f"{label}: output hit max_tokens={max_tokens}; reduce the batch size")
+    if message.stop_reason == "schema_enforcement_failed":
+        raise LLMError(f"{label}: the answer didn't have the right form; try again")
     text = next((b.text for b in message.content if b.type == "text"), None)
     if text is None:
         raise LLMError(f"{label}: no text block in response (stop_reason={message.stop_reason})")

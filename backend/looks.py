@@ -357,6 +357,10 @@ def run(inp: LooksInput, on_progress=None) -> dict[str, Any]:
     analysis = analyze(inp.garments, mine + outfits, analysis_args(
         inp.choice, use_llm=inp.choice is not None, rules=inp.rules.get("analysis"), looks_rules=inp.rules.get("looks"),
         persona=inp.rules.get("persona"), check=on_progress))
+    if failed := analysis.pop("failed", None):  # e.g. the provider is down
+        if inp.kind == "analysis":
+            raise RuntimeError(f"the analysis stayed as it was: {failed}")
+        analysis["unwritten"] = True
     return {"outfits": outfits, "mine": {o["id"]: o["garments"] for o in mine}, "analysis": analysis, "added": [o["id"] for o in new], "dropped": dropped,
             "signatures": inp.signatures if inp.kind == "looks" else {}, "replace": inp.keep is not None}
 
@@ -385,9 +389,11 @@ def apply(session: Session, result: dict[str, Any]) -> dict[str, Any]:
              if all(g in by_id for g in o["garments"]) and not missing([by_id[g] for g in o["garments"]])}
     replace_outfits(session, mine + kept)
     row = session.get(Analysis, 1) or Analysis(id=1)
-    row.data = {k: v for k, v in result["analysis"].items() if k not in ("stale", "computed_at")}
-    row.stale = len(kept) != len(result["outfits"]) or known != result["mine"]
-    row.computed_at = utcnow()
+    unwritten = result["analysis"].pop("unwritten", False)  # looks were made, but the model didn't write the notes
+    if not (unwritten and row.data):  # the notes from last time say more than statistics alone
+        row.data = {k: v for k, v in result["analysis"].items() if k not in ("stale", "computed_at")}
+        row.computed_at = utcnow()
+    row.stale = unwritten or len(kept) != len(result["outfits"]) or known != result["mine"]
     session.add(row)
     if result.get("signatures"):
         state = looks_state(session)

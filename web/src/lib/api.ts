@@ -214,6 +214,9 @@ export interface Provider {
   defaults: Partial<Record<Task, string>>;
   needs_url: boolean;
   pricing: string | null;
+  /** where to get a key, and what to know about it */
+  keys?: string | null;
+  key_note?: string | null;
   base_url: string | null;
   has_key: boolean;
   key_hint: string | null;

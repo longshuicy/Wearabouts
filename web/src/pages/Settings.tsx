@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
+import { useSearchParams } from "react-router-dom";
 import { useAiConfirm } from "../components/AiConfirm";
 import { PauseButton } from "../components/PauseButton";
 import { LookOptions } from "../components/LookOptions";
@@ -6,13 +7,17 @@ import { EnhanceStopped } from "../components/EnhanceStopped";
 import { useWardrobe } from "../data/WardrobeProvider";
 import { api, type AISettings, type ModelPick, type Provider, type RulesFor, type Task } from "../lib/api";
 
-// Settings: your own AI keys, which model does which job, and optional AI enhancement.
+// Settings, in three tabs: AI models (your keys, and which model does which job), Your style (what the
+// AI is told about you) and Photos (optional AI enhancement, one-stop upload).
 // Keys go to the backend once, are checked against the provider, and are stored encrypted;
 // this page only ever sees their last four characters.
 
+const TABS = { models: "AI models", style: "Your style", photos: "Photos" } as const;
+type Tab = keyof typeof TABS;
+
 const TASKS: { id: "labelling" | "looks"; title: string; text: string }[] = [
-  { id: "labelling", title: "Labelling", text: "Reads each new photo and fills in its labels. Needs a model that can see images." },
-  { id: "looks", title: "Looks & analysis", text: "Composes looks and writes the wardrobe analysis." },
+  { id: "labelling", title: "Labelling", text: "Reads each new photo and fills in its type, colors and other labels. The model must be able to see images." },
+  { id: "looks", title: "Looks and analysis", text: "Puts your looks together and writes the wardrobe analysis." },
 ];
 
 function useModels(provider: string | null | undefined, task?: Task) {
@@ -73,6 +78,7 @@ export default function Settings() {
   const [busy, setBusy] = useState<string | null>(null);
   const [errorAt, setErrorAt] = useState<string | null>(null);
   const [prompts, setPrompts] = useState<Prompts | null>(null);
+  const [params, setParams] = useSearchParams();
 
   useEffect(() => {
     api.settings().then(setS, (e) => setError(String(e.message ?? e)));
@@ -101,99 +107,113 @@ export default function Settings() {
   const ready = s.providers.filter((p) => p.ready);
   const told = { s, prompts, busy: busy !== null, run, errorAt, error };
 
+  const current = params.get("tab") ?? "";
+  const tab: Tab = current in TABS ? (current as Tab) : "models";
+  const readyFirst = [...s.providers].sort((a, b) => Number(b.ready) - Number(a.ready));
+
   return (
-    <div className="page settings stack-16">
-      <header className="stack-6">
-        <span className="eyebrow">Settings</span>
-        <h1 className="serif page-title">AI &amp; keys</h1>
-        <p className="muted small">
-          Use your own keys and pick the model for each job. Keys are checked with the provider, then stored encrypted on
-          this computer; they never come back to the page.
-        </p>
-      </header>
+    <div className="page settings">
+      <h1 className="serif page-title">Settings</h1>
+      <div className="page-tabs" role="tablist" aria-label="Settings">
+        {(Object.keys(TABS) as Tab[]).map((t) => (
+          <button key={t} role="tab" id={`tab-${t}`} aria-selected={tab === t} aria-controls="settings-panel" onClick={() => setParams(t === "models" ? {} : { tab: t }, { replace: true })}>
+            {TABS[t]}
+          </button>
+        ))}
+      </div>
       {error && !errorAt && <p className="notice" role="alert">{error}</p>}
 
-      <section className="stack-12">
-        <h2 className="serif section-title">Your keys</h2>
-        <div className="settings-list">
-          {s.providers.map((p) => (
-            <ProviderRow key={p.name} p={p} busy={busy} run={run} error={errorAt === `key-${p.name}` ? error : null} />
-          ))}
-        </div>
-      </section>
+      <div id="settings-panel" role="tabpanel" aria-labelledby={`tab-${tab}`} className="settings-panel">
+        {tab === "models" && (
+          <>
+            <Block title="What each model does" text="Pick a provider and a model for each job, then save.">
+              {ready.length === 0 && <p className="notice">Add a key below first.</p>}
+              {TASKS.map((t) => (
+                <TaskRow
+                  key={t.id}
+                  title={t.title}
+                  text={t.text}
+                  current={s.ai[t.id]}
+                  providers={ready.filter((p) => p.tasks.includes(t.id))}
+                  task={t.id}
+                  disabled={busy !== null}
+                  onChange={(pick) => run(t.id, () => api.patchSettings({ [t.id]: pick }))}
+                  error={errorAt === t.id ? error : null}
+                />
+              ))}
+            </Block>
+            <Block title="Your keys" text="Each key is checked with its provider, then stored encrypted on this computer. This page only ever shows its last four characters.">
+              {readyFirst.map((p) => (
+                <ProviderRow key={p.name} p={p} busy={busy} run={run} error={errorAt === `key-${p.name}` ? error : null} />
+              ))}
+            </Block>
+          </>
+        )}
 
-      <section className="stack-12">
-        <h2 className="serif section-title">Who does what</h2>
-        <p className="small muted">
-          Your rules are added to the built-in instructions and win over their style advice. They count from the next
-          time that step runs; nothing is redone by itself. A few pairings are always left out: leggings outside workouts, gym
-          clothes with dressy shoes, puffer vests with dresses, and cardigans over wide sleeves.
-        </p>
-        {ready.length === 0 && <p className="small muted">Add a key above first.</p>}
-        <div className="settings-list">
-          {TASKS.map((t) => (
-            <TaskRow
-              key={t.id}
-              title={t.title}
-              text={t.text}
-              current={s.ai[t.id]}
-              providers={ready.filter((p) => p.tasks.includes(t.id))}
-              task={t.id}
-              disabled={busy !== null}
-              onChange={(pick) => run(t.id, () => api.patchSettings({ [t.id]: pick }))}
-              error={errorAt === t.id ? error : null}
+        {tab === "style" && (
+          <Block title="Tell the AI about your style" text="All optional. What you write is added to the built-in instructions and wins over their style advice. It counts from the next time that job runs.">
+            <Instructions {...told} id="persona" title="Your stylist" text="Who puts your looks together. Also used as a hint of your taste in the analysis." example="e.g. You are a minimalist, elegant stylist with Scandinavian taste. You love long lines, soft neutrals and one good accessory." />
+            <Instructions {...told} id="looks" title="Rules for looks" text="What to always or never do when combining your clothes." example="e.g. I like a trench over dresses. No sweatpants on work days. Never mix navy and black.">
+              <p className="settings-text muted">A few pairings are always left out: leggings outside workouts, gym clothes with dressy shoes, puffer vests with dresses, and cardigans over wide sleeves.</p>
+            </Instructions>
+            <Instructions {...told} id="analysis" title="Rules for the wardrobe analysis" text="Your budget, favorite brands, or what not to suggest." example="e.g. I shop second-hand and mid-range. I like COS and Uniqlo. Don't suggest heels." />
+            <Instructions {...told} id="labelling" title="Rules for labelling" text="How to name and sort new pieces." example="e.g. Call my fleece-lined leggings warm. Treat cropped cardigans as tops." />
+            <Instructions {...told} id="enhance" title="Rules for enhanced pictures" text="How AI-enhanced pictures should look." example="e.g. Always lay both sleeves evenly at the sides. Keep raw hems frayed." />
+          </Block>
+        )}
+
+        {tab === "photos" && (
+          <>
+            <EnhanceSection s={s} busy={busy} run={run} error={errorAt === "enhance" ? error : null} />
+            <Block
+              title="One-stop upload"
+              on={s.ai.one_stop}
+              text={`Add photos and get new looks, with nothing to press in between. Each piece is cut out, labelled${s.ai.enhance.enabled ? ", enhanced (paid)" : ""}, and then new looks are built. You see the steps and any known cost before each upload.`}
             >
-              {t.id === "labelling" ? (
-                <Instructions {...told} id="labelling" title="Your rules for labelling" example="e.g. Call my fleece-lined leggings warm. Treat cropped cardigans as tops." />
-              ) : (
-                <>
-                  <Instructions {...told} id="persona" title="Your stylist" example="e.g. You are a minimalist, elegant stylist with Scandinavian taste. You love long lines, soft neutrals and one good accessory." />
-                  <Instructions {...told} id="looks" title="Your rules for building looks" example="e.g. I like a trench over dresses. No sweatpants on work days. Never mix navy and black." />
-                  <Instructions {...told} id="analysis" title="Your rules for the wardrobe analysis" example="e.g. Don't suggest heels. Only suggest what I really need." />
-                </>
-              )}
-            </TaskRow>
-          ))}
-        </div>
-      </section>
-
-      <EnhanceSection s={s} busy={busy} run={run} error={errorAt === "enhance" ? error : null}>
-        <Instructions {...told} id="enhance" title="Your rules for enhancement" example="e.g. Always lay both sleeves evenly at the sides. Keep raw hems frayed." />
-      </EnhanceSection>
-
-      <section className="stack-12">
-        <div className="row-between">
-          <h2 className="serif section-title">One-stop upload</h2>
-          <span className={`small ${s.ai.one_stop ? "" : "muted"}`}>{s.ai.one_stop ? "On" : "Off"}</span>
-        </div>
-        <p className="small muted">
-          Add photos and get new looks, with nothing to press in between: the background is removed, then each piece is
-          labelled{s.ai.enhance.enabled ? ", enhanced (paid)" : ""} and, once all of them are done, new looks are built.
-          You see the steps and any known cost before each upload.
-          {!s.ai.enhance.enabled && " Enhancement is off above, so it's skipped."}
-        </p>
-        <div className="row">
-          <button
-            className={`pill pill-sm ${s.ai.one_stop ? "" : "pill-dark"}`}
-            disabled={busy !== null || (!s.ai.one_stop && !(s.ai.labelling && s.ai.looks))}
-            onClick={() => void run("one-stop", () => api.patchSettings({ one_stop: !s.ai.one_stop }))}
-          >
-            {s.ai.one_stop ? "Turn off" : "Turn on"}
-          </button>
-          {!s.ai.one_stop && !(s.ai.labelling && s.ai.looks) && <span className="small muted">Choose a model for labelling and for looks first.</span>}
-        </div>
-        {errorAt === "one-stop" && error && <p className="notice" role="alert">{error}</p>}
-      </section>
+              <div className="settings-row stack-8">
+                <div className="row gap-12 wrap">
+                  <button
+                    className={`pill ${s.ai.one_stop ? "" : "pill-dark"}`}
+                    disabled={busy !== null || (!s.ai.one_stop && !(s.ai.labelling && s.ai.looks))}
+                    onClick={() => void run("one-stop", () => api.patchSettings({ one_stop: !s.ai.one_stop }))}
+                  >
+                    {s.ai.one_stop ? "Turn off" : "Turn on"}
+                  </button>
+                  {!s.ai.one_stop && !(s.ai.labelling && s.ai.looks) && <span className="settings-text muted">First choose a model for both jobs under AI models.</span>}
+                </div>
+                {errorAt === "one-stop" && error && <p className="notice" role="alert">{error}</p>}
+              </div>
+            </Block>
+          </>
+        )}
+      </div>
     </div>
+  );
+}
+
+/** One group of settings: a heading, a sentence about it, and a card with its rows. `on` shows whether it's switched on. */
+function Block({ title, text, on, children }: { title: string; text: string; on?: boolean; children: ReactNode }) {
+  return (
+    <section className="stack-12">
+      <div className="stack-6">
+        <div className="row gap-12">
+          <h2 className="serif section-title">{title}</h2>
+          {on !== undefined && <span className={`status-chip ${on ? "is-on" : ""}`}>{on ? "On" : "Off"}</span>}
+        </div>
+        <p className="settings-text">{text}</p>
+      </div>
+      <div className="settings-card">{children}</div>
+    </section>
   );
 }
 
 type Prompts = Awaited<ReturnType<typeof api.prompts>>;
 
 /** What one AI step is told: the built-in instructions to read, and your own rules to add. */
-function Instructions({ id, title, example, s, prompts, busy, run, errorAt, error }: {
+function Instructions({ id, title, text: about, example, s, prompts, busy, run, errorAt, error, children }: {
   id: RulesFor;
   title: string;
+  text: string;
   example: string;
   s: AISettings;
   prompts: Prompts | null;
@@ -201,6 +221,7 @@ function Instructions({ id, title, example, s, prompts, busy, run, errorAt, erro
   run: Run;
   errorAt: string | null;
   error: string | null;
+  children?: ReactNode;
 }) {
   const saved = s.ai.rules[id] ?? "";
   const [draft, setDraft] = useState<string | null>(null);
@@ -209,20 +230,27 @@ function Instructions({ id, title, example, s, prompts, busy, run, errorAt, erro
     if (await run(`rules-${id}`, () => api.patchSettings({ rules: { [id]: text } }))) setDraft(null);
   }
   return (
-    <div className="stack-6 instructions">
-      <label className="stack-6">
-        <span className="small">{title}</span>
-        <textarea className="field rules-field" rows={2} maxLength={2000} placeholder={example} value={text} disabled={busy} onChange={(e) => setDraft(e.target.value)} onBlur={() => text.trim() !== saved && void save()} />
-      </label>
+    <details className="settings-row instructions">
+      <summary>
+        <span className="stack-2 grow">
+          <strong>{title}</strong>
+          <span className="settings-text muted">{saved ? `“${saved.length > 90 ? `${saved.slice(0, 90).trim()}…` : saved}”` : about}</span>
+        </span>
+        <span className="pill pill-sm" aria-hidden="true">{saved ? "Edit" : "Add"}</span>
+      </summary>
+      <div className="stack-8 instructions-body">
+      <textarea className="field rules-field" aria-label={title} rows={4} maxLength={2000} placeholder={example} value={text} disabled={busy} onChange={(e) => setDraft(e.target.value)} onBlur={() => text.trim() !== saved && void save()} />
       {text.trim() !== saved ? (
         <div className="row">
-          <button className="pill pill-dark pill-sm" disabled={busy} onClick={() => void save()}>{id === "persona" ? "Save stylist" : "Save rules"}</button>
+          <button className="pill pill-dark pill-sm" disabled={busy} onClick={() => void save()}>Save</button>
         </div>
-      ) : saved && <span className="small muted">Saved. The AI gets this every time.</span>}
+      ) : saved && <span className="settings-text muted">Saved. The AI gets this every time.</span>}
       {errorAt === `rules-${id}` && error && <p className="notice" role="alert">{error}</p>}
       <Builtin title={id === "persona" ? "See the built-in stylist" : "See the built-in instructions"} text={prompts?.[id]} />
       {id === "labelling" && <Builtin title="See the instructions for turning photos upright" text={prompts?.upright} />}
-    </div>
+      {children}
+      </div>
+    </details>
   );
 }
 
@@ -260,8 +288,8 @@ function ProviderRow({ p, busy, run, error }: { p: Provider; busy: string | null
     <div className="settings-row">
       <div className="row-between">
         <div className="stack-2">
-          <strong className="small">{p.label}</strong>
-          <span className={`small ${p.ready ? "" : "muted"}`}>{status}</span>
+          <strong>{p.label}</strong>
+          <span className="settings-text muted">{status}</span>
         </div>
         <div className="row">
           {p.ready && !open && (
@@ -284,6 +312,11 @@ function ProviderRow({ p, busy, run, error }: { p: Provider; busy: string | null
             void save();
           }}
         >
+          {p.keys && (
+            <p className="settings-text">
+              <a href={p.keys} target="_blank" rel="noreferrer">Create a key on the provider's site</a>, copy it, and paste it here.{p.key_note ? ` ${p.key_note}` : ""}
+            </p>
+          )}
           {p.needs_url && (
             <input className="field" placeholder="Base URL, e.g. http://localhost:11434/v1" value={url} onChange={(e) => setUrl(e.target.value)} />
           )}
@@ -311,7 +344,7 @@ function ProviderRow({ p, busy, run, error }: { p: Provider; busy: string | null
 }
 
 function TaskRow({
-  title, text, current, providers, task, disabled, onChange, error, children,
+  title, text, current, providers, task, disabled, onChange, error,
 }: {
   title: string;
   text: string;
@@ -321,7 +354,6 @@ function TaskRow({
   disabled: boolean;
   onChange: (pick: ModelPick | null) => void;
   error: string | null;
-  children: ReactNode;
 }) {
   const [provider, setProvider] = useState(current?.provider ?? "");
   const [model, setModel] = useState(current?.model ?? "");
@@ -331,11 +363,12 @@ function TaskRow({
   return (
     <div className="settings-row stack-8">
       <div className="stack-2">
-        <strong className="small">{title}</strong>
-        <span className="small muted">{text}</span>
+        <strong>{title}</strong>
+        <span className="settings-text muted">{text}</span>
       </div>
       <div className="settings-pick">
         <select
+          aria-label={`${title}: provider`}
           value={provider}
           disabled={disabled}
           onChange={(e) => {
@@ -348,18 +381,17 @@ function TaskRow({
           {providers.map((p) => <option key={p.name} value={p.name}>{p.label}</option>)}
         </select>
         <ModelPicker key={provider} models={models} value={model} disabled={!provider || disabled} onChange={setModel} />
-        <button className="pill pill-sm" disabled={!dirty || disabled || (!!provider && !model.trim())} onClick={() => onChange(provider ? { provider, model: model.trim() } : null)}>
+        <button className={`pill pill-sm ${dirty ? "pill-dark" : ""}`} disabled={!dirty || disabled || (!!provider && !model.trim())} onClick={() => onChange(provider ? { provider, model: model.trim() } : null)}>
           Save
         </button>
       </div>
       {error && <p className="notice" role="alert">{error}</p>}
-      {!current && <span className="small muted">{task === "labelling" ? "Off: new pieces arrive unlabelled and you fill them in." : "Off: looks can't be refreshed."}</span>}
-      {children}
+      {!current && <span className="settings-text muted">{task === "labelling" ? "Off: new pieces arrive unlabelled and you fill them in." : "Off: looks can't be refreshed."}</span>}
     </div>
   );
 }
 
-function EnhanceSection({ s, busy, run, error, children }: { s: AISettings; busy: string | null; run: Run; error: string | null; children: ReactNode }) {
+function EnhanceSection({ s, busy, run, error }: { s: AISettings; busy: string | null; run: Run; error: string | null }) {
   const { reload } = useWardrobe();
   const e = s.ai.enhance;
   const spent = s.enhance_spending;
@@ -404,18 +436,13 @@ function EnhanceSection({ s, busy, run, error, children }: { s: AISettings; busy
   }
 
   return (
-    <section className="stack-12">
-      <div className="row-between">
-        <h2 className="serif section-title">AI enhancement</h2>
-        <span className={`small ${e.enabled ? "" : "muted"}`}>{e.enabled ? "On" : "Off"}</span>
-      </div>
-      <p className="small muted">
-        Every photo is cut out and cleaned on this computer. Enhancement then asks an image model to tidy the cut-out
-        (creases, lighting, shape) and keeps the background removed. It costs one paid request per piece; the basic
-        cut-out is always kept, and you can turn it off per piece.
-      </p>
+    <Block
+      title="AI-enhanced pictures"
+      on={e.enabled}
+      text="Every photo is cut out on this computer for free. Enhancement then asks an image model to tidy the picture: creases, lighting and shape. It costs one paid request per piece. The basic cut-out is always kept, and you can turn this off for a single piece."
+    >
       {spent.requests > 0 && (
-        <div className="stack-2" role="status">
+        <div className="settings-row stack-2" role="status">
           <span><strong>Spent so far: {spent.requests > spent.unpriced ? `about $${spent.cost.toFixed(2)}` : "not known"}</strong> <span className="small muted">on {spent.requests} {spent.requests === 1 ? "picture" : "pictures"}</span></span>
           <span className="small muted">
             Worked out from what each request used and the provider's list prices.
@@ -426,7 +453,7 @@ function EnhanceSection({ s, busy, run, error, children }: { s: AISettings; busy
         </div>
       )}
       {capable.length === 0 ? (
-        <p className="small muted">Add an OpenAI or Gemini key above to use it.</p>
+        <p className="settings-row settings-text">Add an OpenAI or Gemini key under AI models to use it.</p>
       ) : (
         <div className="settings-row stack-8">
           <div className="settings-pick">
@@ -454,7 +481,7 @@ function EnhanceSection({ s, busy, run, error, children }: { s: AISettings; busy
           {e.enabled && (
             <label className="row small">
               <input type="checkbox" checked={e.auto || s.ai.one_stop} disabled={busy !== null || s.ai.one_stop} onChange={(ev) => void run("enhance", () => api.patchSettings({ enhance: { auto: ev.target.checked } }))} />
-              <span>{s.ai.one_stop ? "Enhance every new photo automatically (paid). Part of one-stop upload below." : e.auto ? "Enhance every new photo automatically (paid)" : "Enhance every new photo automatically (paid). Off: pieces are only enhanced when you ask."}</span>
+              <span>{s.ai.one_stop ? "Enhance every new photo automatically (paid). Part of one-stop upload." : e.auto ? "Enhance every new photo automatically (paid)" : "Enhance every new photo automatically (paid). Off: pieces are only enhanced when you ask."}</span>
             </label>
           )}
           {error && <p className="notice" role="alert">{error}</p>}
@@ -470,7 +497,6 @@ function EnhanceSection({ s, busy, run, error, children }: { s: AISettings; busy
           )}
         </div>
       )}
-      {children}
-    </section>
+    </Block>
   );
 }

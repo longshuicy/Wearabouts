@@ -65,7 +65,9 @@ You can build a look yourself, or swap, add and remove pieces in one (`LookEdito
 - Temperature, style and other tags are worked out from the pieces' labels each time. You set the name, occasions and note.
 - The week can suggest a handmade look like any other, but not while something is missing (such as shoes) or without an occasion.
 
-The analysis combines statistics with text from the model. Each purchase idea is tested by building looks with it, and dropped if it adds fewer than three.
+The analysis combines statistics with text from the model. Each purchase idea is tested by building looks with it, and dropped if it adds fewer than three. The model also writes a style profile (color, shape, fabric, dressiness and layering notes, plus combinations of pieces that work) and inspiration: styles to try with pieces you own, brands with a price level, and picture searches. Brands come from what the model knows and are not checked. Garment ids that don't exist are removed. If the model fails, the previous notes are kept.
+
+On the Wardrobe page, counts such as colors, styles and dressiness are worked out in the browser from the current labels, so they are right even when the notes are older.
 
 ## Weekly plan
 

@@ -14,7 +14,8 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 // Matches the backend: one request per 8 pieces, 4 to 8 looks each (looks.py).
 const maxNewLooks = (pieces: number) => Math.ceil(pieces / 8) * Math.max(4, Math.min(8, 2 * pieces));
 
-export function LooksPanel() {
+/** `slim`: one line while there is nothing to follow. */
+export function LooksPanel({ slim = false }: { slim?: boolean }) {
   const { data } = useWardrobe();
   const { pending: p, setPending: setP, error: loadError, active, held, locked, step: at } = useBuild();
   const [failed, setError] = useState<string | null>(null);
@@ -76,7 +77,7 @@ export function LooksPanel() {
     p.job?.kind === "analysis" || p.job?.progress === "analysis" || last ? `Updating your wardrobe analysis${step}…` : `Building new looks${step}…`;
 
   return (
-    <section className="looks-panel stack-8 audit-wide" aria-live="polite">
+    <section className={`looks-panel stack-8 ${slim ? "is-slim" : ""}`} aria-live="polite">
       <div className="row-between">
         <div className="stack-2">
           <strong className="small">New looks</strong>
@@ -109,7 +110,7 @@ export function LooksPanel() {
           )}
           {busy && <button className="pill pill-sm" disabled={starting} onClick={() => void send(() => api.controlLooks("stop"))}>Stop</button>}
           {!busy && !todo && p.analysis_stale && (
-            <button className="pill pill-sm" disabled={starting} onClick={() =>
+            <button className="pill pill-sm" disabled={!p.model || starting} onClick={() =>
                 start("Update your wardrobe analysis?", "Update analysis", { task: "looks", text: "Rewrite the wardrobe analysis (several requests)" }, api.refreshAnalysis)
               }>
               Update analysis

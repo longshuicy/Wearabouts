@@ -394,3 +394,22 @@ def test_pause_then_continue_during_one_request_still_finishes(env, fake_models,
     interrupt(c, monkeypatch, "pause", "resume")
     c.post("/api/outfits/generate?replace=true")
     assert run_jobs(app) == 2 and outfit_ids(c) == ["fresh"]
+
+
+def test_a_failed_analysis_keeps_the_old_notes(env, fake_models, monkeypatch):
+    c, app = env
+    set_looks_model(c)
+    c.post("/api/analysis/refresh")
+    run_jobs(app)
+    monkeypatch.setattr(analyze_mod, "analyze", lambda *a: {"style_dna": {"summary": "counted"}, "failed": "lumen 503"})
+
+    c.post("/api/analysis/refresh")
+    run_jobs(app)
+    assert c.get("/api/analysis").json()["style_dna"]["summary"] == "fake"
+    job = c.get("/api/looks/pending").json()["job"]
+    assert job["status"] == "failed" and "lumen 503" in job["error"]
+
+    c.post("/api/outfits/generate")  # the looks are still added, and the old notes marked out of date
+    run_jobs(app)
+    a = c.get("/api/analysis").json()
+    assert "fresh" in outfit_ids(c) and a["style_dna"]["summary"] == "fake" and a["stale"] is True

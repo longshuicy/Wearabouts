@@ -110,7 +110,22 @@ export interface Analysis {
     by_category: Record<string, number>;
     colors: GarmentColor[];
   };
-  style_dna: { summary: string; silhouettes: string[]; aesthetics: string[] };
+  stale?: boolean;
+  computed_at?: string;
+  style_dna: {
+    /** the rest is missing in analyses made without AI or before these existed */
+    headline?: string;
+    summary: string;
+    silhouettes: string[];
+    aesthetics: string[];
+    traits?: { aspect: string; note: string }[];
+    formulas?: { name: string; garments: string[]; note: string }[];
+  };
+  inspiration?: {
+    styles: { name: string; why: string; try_it: string; garments: string[] }[];
+    brands: { name: string; price: string; known_for: string; why: string }[];
+    searches: string[];
+  } | null;
   heavy_lifters: { garment: string; outfits: number; note: string }[];
   forgotten: { garment: string; outfits: number; note: string }[];
   redundant: { garments: string[]; note: string }[];

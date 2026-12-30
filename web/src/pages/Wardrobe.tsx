@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState, type DragEvent, type ReactNode } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { useEffect, useRef, useState, type DragEvent } from "react";
+import { useSearchParams } from "react-router-dom";
 import { Working, workingLabel } from "../components/Working";
 import { useAiConfirm } from "../components/AiConfirm";
 import { EnhanceStopped } from "../components/EnhanceStopped";
@@ -8,32 +8,43 @@ import { GarmentSheet } from "../components/GarmentSheet";
 import { AiMark } from "../components/Icons";
 import { PauseButton } from "../components/PauseButton";
 import { TypePills } from "../components/TypePills";
+import { Overview } from "../components/Overview";
+import { WardrobeAnalysis } from "../components/WardrobeAnalysis";
 import { LooksPanel } from "../components/LooksPanel";
-import { CATEGORIES } from "../data/categories";
+import { CATEGORIES, isExtra } from "../data/categories";
+import { useBuild } from "../data/BuildProvider";
 import { useWardrobe } from "../data/WardrobeProvider";
 import type { Category, Garment } from "../data/types";
 import { api } from "../lib/api";
 import { colorMix, colorOrder } from "../lib/colors";
 import { capitalize } from "../lib/dates";
 import { readJson, writeJson } from "../lib/storage";
-import { occasionLabel } from "../planner/planner";
+import { matcher } from "../lib/search";
 
 const SORTS = { newest: "Newest", name: "Name", color: "Color", used: "Most used" } as const;
 type Sort = keyof typeof SORTS;
 const SORT_KEY = "wearabouts:wardrobe-sort";
+const VIEW_KEY = "wearabouts:wardrobe-view";
 
-// Two tabs: the pieces (Collection), and what the AI makes of them (Analysis, ?tab=analysis).
+type Tab = "collection" | "analysis" | "looks";
+
+// Three tabs: the pieces (Collection), what the AI makes of them (Analysis, ?tab=analysis) and building
+// looks from them (New looks, ?tab=looks). A build that is running, paused or failed shows on every tab.
 export default function Wardrobe() {
   const { data, error, reload } = useWardrobe();
   const [cat, setCat] = useState<Category | "all" | "check">("all");
   const [type, setType] = useState<string | null>(null);
   const [params, setParams] = useSearchParams();
-  const tab = params.get("tab") === "analysis" ? "analysis" : "collection";
+  const asked = params.get("tab");
+  const tab: Tab = asked === "analysis" || asked === "looks" ? asked : "collection";
+  const { pending, active, held } = useBuild();
   const [sort, setSort] = useState<Sort>(() => {
     const saved = readJson<string>(SORT_KEY);
     return saved && saved in SORTS ? (saved as Sort) : "newest";
   });
-  const [allLinks, setAllLinks] = useState(false);
+  // "all": everything at once, as small pictures. "large": fewer, with names.
+  const [view, setView] = useState<"all" | "large">(() => (readJson<string>(VIEW_KEY) === "large" ? "large" : "all"));
+  const [search, setSearch] = useState("");
   const [openId, setOpenId] = useState<string | null>(null);
   const [uploading, setUploading] = useState<{ now: number; of: number } | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
@@ -91,9 +102,8 @@ export default function Wardrobe() {
   };
 
   if (!data) return <p className="page loading">{error ? `Can't open the wardrobe: ${error}` : "Opening the wardrobe…"}</p>;
-  const { garments, outfits, analysis, config, garmentById } = data;
-  const name = (id: string) => garmentById.get(id)?.name ?? id;
-  const looksWith = (id: string) => outfits.filter((o) => o.garments.includes(id));
+  const { outfits, config, garmentById } = data;
+  const garments = data.garments.filter(matcher(search)); // every count below follows the search
   const cats = [
     { id: "all" as const, many: "All", count: garments.length },
     ...CATEGORIES.map((c) => ({ ...c, count: garments.filter((g) => g.category === c.id).length })),
@@ -118,10 +128,10 @@ export default function Wardrobe() {
     : sort === "used" ? newest.sort((a, b) => used(b) - used(a))
     : newest;
   const colors = colorMix(inCat);
-  const links = analysis?.missing_links ?? [];
-  const working = garments.filter((g) => g.status === "processing" || g.status === "labelling").length;
+  const extras = new Set(data.garments.filter(isExtra).map((g) => g.id)); // looks aren't built around those
+  const ready = [...(pending?.new ?? []), ...(pending?.changed ?? [])].filter((id) => !extras.has(id)).length;
+  const working = data.garments.filter((g) => g.status === "processing" || g.status === "labelling").length;
   const open = openId ? garmentById.get(openId) ?? null : null;
-  const valueLabel = (facet: string, v: string) => (facet === "occasion" && config ? occasionLabel(config, v) : capitalize(v.replace(/-/g, " ")));
 
   return (
     <div
@@ -137,7 +147,13 @@ export default function Wardrobe() {
     >
       <header className="stack-6">
         <div className="row-between wrap">
-          <h1 className="serif page-title">Wardrobe</h1>
+          <div className="wardrobe-title">
+            <h1 className="serif page-title">Wardrobe</h1>
+            <p className="muted small">
+              {data.garments.length} {data.garments.length === 1 ? "piece" : "pieces"} · {outfits.length} {outfits.length === 1 ? "look" : "looks"}
+              {working > 0 && ` · working on ${working}…`}
+            </p>
+          </div>
           <button className="pill pill-dark" onClick={() => fileInput.current?.click()} disabled={!!uploading} title="One piece per photo. You can also drop photos on this page.">
             {uploading ? `Adding ${uploading.now} of ${uploading.of}…` : "+ Add pieces"}
           </button>
@@ -153,34 +169,50 @@ export default function Wardrobe() {
             }}
           />
         </div>
-        <p className="muted small">
-          {garments.length} {garments.length === 1 ? "piece" : "pieces"} · {outfits.length} {outfits.length === 1 ? "look" : "looks"}
-          {working > 0 && ` · working on ${working}…`}
-        </p>
       </header>
 
       <PauseButton />
       <EnhanceStopped link />
       {uploadError && <p className="notice" role="alert">{uploadError}</p>}
-      <LooksPanel />
+      {tab !== "looks" && (active || held || pending?.due || pending?.job?.status === "failed") && <LooksPanel slim />}
 
       <div className="page-tabs" role="tablist" aria-label="Wardrobe">
-        {(["collection", "analysis"] as const).map((t) => (
-          <button key={t} role="tab" id={`tab-${t}`} aria-selected={tab === t} aria-controls="wardrobe-panel" onClick={() => setParams(t === "analysis" ? { tab: t } : {}, { replace: true })}>
-            {capitalize(t)}
+        {(["collection", "analysis", "looks"] as const).map((t) => (
+          <button key={t} role="tab" id={`tab-${t}`} aria-selected={tab === t} aria-controls="wardrobe-panel" onClick={() => setParams(t === "collection" ? {} : { tab: t }, { replace: true })}>
+            {t === "looks" ? <>New looks{ready > 0 && <span className="count" title={`${ready} new or corrected pieces to build looks from`}> ({ready})</span>}</> : capitalize(t)}
           </button>
         ))}
       </div>
 
-      {tab === "collection" && <section id="wardrobe-panel" role="tabpanel" aria-labelledby="tab-collection" className="stack-16">
+      {tab === "collection" && <section id="wardrobe-panel" role="tabpanel" aria-labelledby="tab-collection" className="stack-12">
+        <div className="collection-bar">
+          <input className="field search" type="search" aria-label="Search your pieces" placeholder="Search, e.g. black wool or summer dress" value={search} onChange={(e) => setSearch(e.target.value)} />
+          <div className="view-switch" role="group" aria-label="View">
+            {([["all", "All at once"], ["large", "Large"]] as const).map(([v, text]) => (
+              <button key={v} aria-pressed={view === v} onClick={() => {
+                setView(v);
+                writeJson(VIEW_KEY, v);
+              }}>{text}</button>
+            ))}
+          </div>
+          <label className="row gap-8 small">
+            <span className="muted sort-label">Sort by</span>
+            <select aria-label="Sort by" value={sort} onChange={(e) => {
+              setSort(e.target.value as Sort);
+              writeJson(SORT_KEY, e.target.value);
+            }}>
+              {Object.entries(SORTS).map(([k, text]) => <option key={k} value={k}>{text}</option>)}
+            </select>
+          </label>
+        </div>
         <div className="pill-scroll" role="group" aria-label="Category">
           {needsCheck.length > 0 && (
-            <button className={`pill pill-check ${shownCat === "check" ? "is-on" : ""}`} aria-pressed={shownCat === "check"} onClick={() => pick("check")}>
+            <button className={`pill pill-sm pill-check ${shownCat === "check" ? "is-on" : ""}`} aria-pressed={shownCat === "check"} onClick={() => pick("check")}>
               Needs a check <span className="count">({needsCheck.length})</span>
             </button>
           )}
           {cats.map((c) => (
-            <button key={c.id} className={`pill ${shownCat === c.id ? "is-on" : ""}`} aria-pressed={shownCat === c.id} onClick={() => pick(c.id)}>
+            <button key={c.id} className={`pill pill-sm ${shownCat === c.id ? "is-on" : ""}`} aria-pressed={shownCat === c.id} onClick={() => pick(c.id)}>
               {c.many} <span className="count">({c.count})</span>
             </button>
           ))}
@@ -188,31 +220,24 @@ export default function Wardrobe() {
         {shownCategory && <TypePills category={shownCategory.id} garments={ofCat} value={shownType} onChange={setType} />}
         {inCat.length === 0 && (
           <p className="empty-box">
-            {shownCategory && garments.length ? `No ${shownCategory.many.toLowerCase()} yet. Add photos, one piece per photo.` : "No pieces yet. Add photos of your clothes, one piece per photo."}
+            {search.trim() ? `Nothing${shownCategory ? ` in ${shownCategory.many.toLowerCase()}` : ""} matches “${search.trim()}”.` : shownCategory && garments.length ? `No ${shownCategory.many.toLowerCase()} yet. Add photos, one piece per photo.` : "No pieces yet. Add photos of your clothes, one piece per photo."}
           </p>
         )}
-        {inCat.length > 0 && <div className="collection-bar">
+        {colors.length > 0 && <div className="collection-bar">
           {colors.length > 0 && (
-            <div className="grow stack-4">
-              <div className="color-bar is-slim" role="img" aria-label={`Color mix: ${colors.slice(0, 4).map((c) => `${c.name} ${Math.round(c.share * 100)}%`).join(", ")}`}>
+            <div className="grow row gap-12">
+              <div className="color-bar is-slim grow" role="img" aria-label={`Color mix: ${colors.slice(0, 4).map((c) => `${c.name} ${Math.round(c.share * 100)}%`).join(", ")}`}>
                 {colors.map((c) => (
                   <span key={c.name} style={{ flex: c.share * 100, background: c.hex }} title={`${c.name} ${Math.round(c.share * 100)}%`} />
                 ))}
               </div>
-              <span className="muted small">Mostly {colors.slice(0, 3).map((c) => c.name).join(", ")}</span>
+              <span className="muted small nowrap">Mostly {colors.slice(0, 3).map((c) => c.name).join(", ")}</span>
             </div>
           )}
-          <label className="row gap-8 small">
-            <span className="muted">Sort by</span>
-            <select value={sort} onChange={(e) => {
-              setSort(e.target.value as Sort);
-              writeJson(SORT_KEY, e.target.value);
-            }}>
-              {Object.entries(SORTS).map(([k, text]) => <option key={k} value={k}>{text}</option>)}
-            </select>
-          </label>
         </div>}
-        <div className="garment-grid">
+        {view === "all" ? (
+          <Overview items={items} grouped={shownCat === "all"} flag={tileStatus} onOpen={setOpenId} />
+        ) : <div className="garment-grid">
           {items.map((g) => (
             <button key={g.id} className="garment-tile" onClick={() => setOpenId(g.id)} aria-label={`${g.name}: ${workingLabel(g) ?? tileStatus(g) ?? "edit"}${g.enhanced ? ", AI-enhanced picture" : ""}`}>
               <div className="garment-tile-art">
@@ -224,129 +249,13 @@ export default function Wardrobe() {
               <span className="small">{g.enhanced ? <MarkedName name={g.name} /> : g.name}</span>
             </button>
           ))}
-        </div>
+        </div>}
       </section>}
       {open && <GarmentSheet garment={open} config={config} onClose={() => setOpenId(null)} />}
 
-      {tab === "analysis" && <div id="wardrobe-panel" role="tabpanel" aria-labelledby="tab-analysis">{!analysis ? (
-        <p className="empty-box">No wardrobe analysis yet.</p>
-      ) : (
-        <div className="audit-columns">
-          <Section title="Your style">
-            <div className="color-bar" role="img" aria-label={`Color mix: ${analysis.stats.colors.slice(0, 4).map((c) => c.name).join(", ")}`}>
-              {analysis.stats.colors.map((c) => (
-                <span key={c.hex + c.name} style={{ flex: c.share * 100, background: c.hex }} title={c.name} />
-              ))}
-            </div>
-            <dl className="dna">
-              <dt>Summary</dt>
-              <dd>{analysis.style_dna.summary}</dd>
-              {analysis.style_dna.silhouettes.length > 0 && (
-                <>
-                  <dt>Shapes</dt>
-                  <dd>{analysis.style_dna.silhouettes.join(", ")}</dd>
-                </>
-              )}
-              {analysis.style_dna.aesthetics.length > 0 && (
-                <>
-                  <dt>Styles</dt>
-                  <dd>{analysis.style_dna.aesthetics.join(", ")}</dd>
-                </>
-              )}
-            </dl>
-          </Section>
-
-          <Section title="Most used" empty={!analysis.heavy_lifters.length && "Nothing yet."}>
-            {analysis.heavy_lifters.map((h, i) => {
-              const g = garmentById.get(h.garment);
-              return (
-                <div key={h.garment} className="rank-row">
-                  <span className="serif rank">{i + 1}</span>
-                  {g && <span className="rank-art"><GarmentArt g={g} small /></span>}
-                  <span className="stack-2 grow">
-                    <span className="garment-name">{name(h.garment)}</span>
-                    {h.note && <span className="muted small">{h.note}</span>}
-                  </span>
-                  <span className="muted small">{h.outfits} {h.outfits === 1 ? "look" : "looks"}</span>
-                </div>
-              );
-            })}
-          </Section>
-
-          <Section title="Rarely used" empty={!analysis.forgotten.length && "Every piece is used in several looks."}>
-            {analysis.forgotten.map((f) => {
-              const g = garmentById.get(f.garment);
-              const look = looksWith(f.garment)[0];
-              return (
-                <div key={f.garment} className="card row gap-12 align-start">
-                  {g && <span className="forgotten-art"><GarmentArt g={g} small /></span>}
-                  <div className="stack-4">
-                    <span className="garment-name">{name(f.garment)}</span>
-                    <span className="muted small">In {f.outfits} {f.outfits === 1 ? "look" : "looks"}</span>
-                    <span className="small-body">{f.note}</span>
-                    {look && <Link className="text-link" to={`/outfit/${look.id}`}>See {look.name}</Link>}
-                  </div>
-                </div>
-              );
-            })}
-          </Section>
-
-          <Section title="Similar pieces" empty={!analysis.redundant.length && "No near-duplicates."}>
-            {analysis.redundant.map((r, i) => (
-              <p key={i} className="body">
-                <strong>{r.garments.map(name).join(", ")}.</strong> {r.note}
-              </p>
-            ))}
-          </Section>
-
-          <Section title="Laundry" empty={!analysis.laundry.length && "You have enough clean clothes for a week."}>
-            {analysis.laundry.map((l) => (
-              <p key={l.title} className="body"><strong>{l.title}.</strong> {l.note}</p>
-            ))}
-          </Section>
-
-          <Section title="Gaps" empty={!links.length && "No gaps found."}>
-            {(allLinks ? links : links.slice(0, 6)).map((m) => (
-              <div key={m.facet + m.value} className="link-row">
-                <span className="eyebrow link-facet">{valueLabel(m.facet, m.value)}</span>
-                <span className="small-body">{m.note}</span>
-              </div>
-            ))}
-            {links.length > 6 && (
-              <button className="text-btn" onClick={() => setAllLinks((v) => !v)}>
-                {allLinks ? "Show fewer" : `Show all ${links.length}`}
-              </button>
-            )}
-          </Section>
-
-          <Section title="Worth adding" empty={!analysis.worth_adding.length && "No suggestions. Nothing would add enough new looks."}>
-            <p className="muted small">Ranked by how many new looks each one adds.</p>
-            {[...analysis.worth_adding].sort((a, b) => a.priority - b.priority).map((a, i) => (
-              <div key={a.name} className="add-row">
-                <span className="serif rank big">{i + 1}</span>
-                <div className="stack-4 grow">
-                  <div className="row-between align-base">
-                    <span className="garment-name">{a.name}</span>
-                    <span className="unlocks">+{a.new_outfits} {a.new_outfits === 1 ? "look" : "looks"}</span>
-                  </div>
-                  <span className="small-body">{a.why}</span>
-                  {a.pairs_with.length > 0 && <span className="muted small">Pairs with {a.pairs_with.map((p) => name(p).toLowerCase()).join(", ")}</span>}
-                </div>
-              </div>
-            ))}
-          </Section>
-        </div>
-      )}</div>}
+      {tab === "looks" && <div id="wardrobe-panel" role="tabpanel" aria-labelledby="tab-looks"><LooksPanel /></div>}
+      {tab === "analysis" && <div id="wardrobe-panel" role="tabpanel" aria-labelledby="tab-analysis"><WardrobeAnalysis onOpen={setOpenId} /></div>}
     </div>
-  );
-}
-
-function Section({ title, children, empty }: { title: string; children?: ReactNode; empty?: string | false }) {
-  return (
-    <section className="audit-section">
-      <h2 className="serif section-title">{title}</h2>
-      {empty ? <p className="muted small-body">{empty}</p> : children}
-    </section>
   );
 }
 

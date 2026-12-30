@@ -9,7 +9,8 @@
    counted. Ideas that unlock fewer than `min_unlock` new outfits are dropped.
 
 Without a model, the sections are filled from the statistics with templated notes and
-worth_adding stays empty.
+worth_adding stays empty. If the model fails, `failed` says why, so the caller can keep the
+previous notes.
 """
 
 from __future__ import annotations
@@ -37,6 +38,7 @@ from .common import (
 from .generate_outfits import render_system as render_outfit_system
 from .generate_outfits import wardrobe_text
 from .schemas import _arr, _obj, _str_enum, normalize_hex, outfits_batch_schema
+from .types import type_of
 from .validate_outfits import validate_all
 
 log = get_logger("analyze")
@@ -46,6 +48,8 @@ THIN_COVERAGE = 3  # facet values with fewer outfits than this are "missing link
 # Laundry slots: which categories can fill each daily slot. Dresses count for both body slots.
 SLOTS = {"tops and dresses": ("top", "dress"), "bottoms and dresses": ("bottom", "dress"), "shoes": ("shoes",)}
 MAX_MISSING_LINKS = 12
+ASPECTS = ["colors", "shapes", "fabrics and patterns", "dressiness", "layering"]
+PRICES = ["budget", "mid-range", "high-end"]
 
 
 # --------------------------------------------------------------------------- statistics
@@ -71,6 +75,15 @@ def color_distribution(garments: list[dict], top: int = 12) -> list[dict]:
         hx = hexes[name].most_common(1)[0][0] if hexes[name] else None
         out.append({"name": name, "hex": hx, "share": round(w / grand, 3)})
     return out
+
+
+def count_labels(garments: list[dict], label, top: int = 12) -> dict[str, int]:
+    """How many pieces have each value of a label (one value or a list), most common first."""
+    counts: Counter = Counter()
+    for g in garments:
+        v = label(g)
+        counts.update(str(x).lower() for x in (v if isinstance(v, list) else [v]) if x not in (None, ""))
+    return dict(counts.most_common(top))
 
 
 def laundry_pressure(garments: list[dict], wear_cfg: dict, prefs: dict) -> list[dict]:
@@ -127,6 +140,8 @@ def compute_stats(garments: list[dict], outfits: list[dict], vocab: dict, wear_c
         "outfits": len(outfits),
         "by_category": {c: by_cat.get(c, 0) for c in CATEGORIES},
         "colors": color_distribution(garments),
+        "types": count_labels(garments, type_of),
+        **{k: count_labels(garments, lambda g, k=k: g.get(k)) for k in ("styles", "pattern", "silhouette", "material", "formality")},
         "outfits_per_garment": {g["id"]: per_garment.get(g["id"], 0) for g in garments},
         "facet_counts": facet_counts,
         "coverage": coverage,
@@ -214,6 +229,7 @@ def templated_sections(stats: dict, garments: list[dict], outfits: list[dict]) -
         "laundry": laundry,
         "missing_links": missing,
         "worth_adding": [],
+        "inspiration": None,
     }
 
 
@@ -223,8 +239,19 @@ def templated_sections(stats: dict, garments: list[dict], outfits: list[dict]) -
 def analysis_schema(garment_ids: list[str], facet_names: list[str]) -> dict:
     gid = _str_enum(garment_ids)
     return _obj({
-        "style_dna": _obj({"summary": {"type": "string"}, "silhouettes": _arr({"type": "string"}),
-                           "aesthetics": _arr({"type": "string"})}),
+        "style_dna": _obj({
+            "headline": {"type": "string"}, "summary": {"type": "string"},
+            "silhouettes": _arr({"type": "string"}), "aesthetics": _arr({"type": "string"}),
+            "traits": _arr(_obj({"aspect": _str_enum(ASPECTS), "note": {"type": "string"}})),
+            "formulas": _arr(_obj({"name": {"type": "string"}, "garments": _arr(gid), "note": {"type": "string"}})),
+        }),
+        "inspiration": _obj({
+            "styles": _arr(_obj({"name": {"type": "string"}, "why": {"type": "string"}, "try_it": {"type": "string"},
+                                 "garments": _arr(gid)})),
+            "brands": _arr(_obj({"name": {"type": "string"}, "price": _str_enum(PRICES), "known_for": {"type": "string"},
+                                 "why": {"type": "string"}})),
+            "searches": _arr({"type": "string"}),
+        }),
         "heavy_lifters": _arr(_obj({"garment": gid, "note": {"type": "string"}})),
         "forgotten": _arr(_obj({"garment": gid, "note": {"type": "string"}})),
         "redundant": _arr(_obj({"garments": _arr(gid), "note": {"type": "string"}})),
@@ -266,6 +293,8 @@ def llm_sections(stats: dict, garments: list[dict], outfits: list[dict], vocab: 
     body = (f"Statistics:\n{json.dumps(stats_for_llm, ensure_ascii=False)}\n\n"
             f"Occasion × temperature coverage (outfit counts):\n{json.dumps(stats['coverage'])}\n\n"
             f"Outfits:\n{compact_outfits(outfits)}")
+    if (args.persona or "").strip():
+        body += f"\n\nThe stylist the owner asked for, as a hint of their taste:\n{args.persona.strip()}"
     data, _ = llm.call_json(
         system=system, content=[llm.text_block(wardrobe, cache=True), llm.text_block(body)],
         schema=analysis_schema([g["id"] for g in garments], list(vocab)), cache=cache,
@@ -312,8 +341,18 @@ def merge_llm(base: dict, data: dict, stats: dict, garments: list[dict], vocab: 
     out = dict(base)
     dna = data.get("style_dna") or {}
     if dna.get("summary"):
-        out["style_dna"] = {"summary": dna["summary"], "silhouettes": dna.get("silhouettes") or [],
-                            "aesthetics": dna.get("aesthetics") or []}
+        out["style_dna"] = {
+            "headline": dna.get("headline") or "", "summary": dna["summary"],
+            "silhouettes": dna.get("silhouettes") or [], "aesthetics": dna.get("aesthetics") or [],
+            "traits": dna.get("traits") or [],
+            "formulas": [{**f, "garments": own} for f in dna.get("formulas") or []
+                         if len(own := [g for g in f["garments"] if g in ids]) > 1],
+        }
+    if ideas := data.get("inspiration"):
+        out["inspiration"] = {
+            "styles": [{**s, "garments": [g for g in s["garments"] if g in ids]} for s in ideas.get("styles") or []],
+            "brands": ideas.get("brands") or [], "searches": ideas.get("searches") or [],
+        }
     out["heavy_lifters"] = [{"garment": x["garment"], "outfits": per.get(x["garment"], 0), "note": x["note"]}
                             for x in data.get("heavy_lifters") or [] if x.get("garment") in ids]
     out["forgotten"] = [{"garment": x["garment"], "outfits": per.get(x["garment"], 0), "note": x["note"]}
@@ -349,6 +388,7 @@ def analyze(garments: list[dict], outfits: list[dict], args: argparse.Namespace)
 
     stats = compute_stats(garments, outfits, vocab, load_wear_rules(), load_preferences())
     sections = templated_sections(stats, garments, outfits)
+    failed = None
 
     if not args.no_llm:
         cache = JsonCache("analysis", force=args.force)
@@ -356,7 +396,7 @@ def analyze(garments: list[dict], outfits: list[dict], args: argparse.Namespace)
             data = llm_sections(stats, garments, outfits, vocab, args, cache)
         except llm.LLMError as e:
             log.error("%s; falling back to templated sections", e)
-            data = None
+            data, failed = None, str(e)
         if data:
             sections = merge_llm(sections, data, stats, garments, vocab)
             system = with_user_rules(render_outfit_system(vocab, facets_cfg, occasions_cfg, args.persona), args.looks_rules)
@@ -397,6 +437,7 @@ def analyze(garments: list[dict], outfits: list[dict], args: argparse.Namespace)
         "version": 1,
         "stats": stats,
         **{k: sections[k] for k in ("style_dna", "heavy_lifters", "forgotten", "redundant", "laundry",
-                                    "missing_links", "worth_adding")},
+                                    "missing_links", "worth_adding", "inspiration")},
+        **({"failed": failed} if failed else {}),
     }
     return analysis
