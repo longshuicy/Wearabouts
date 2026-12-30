@@ -42,15 +42,18 @@ function darken(hex: string, f = 0.85) {
   return `#${c(16)}${c(8)}${c(0)}`;
 }
 
+/** What stands in for a piece without a photo, in a box of 100 by 100. */
+export const silhouette = (g: Garment) => ({ path: shapeFor(g), color: g.colors[0]?.hex ?? "#A69E92" });
+
 /** scale: how much of its frame the piece fills, from tileScales. */
 export function GarmentArt({ g, small = false, scale = 1, className }: { g: Garment; small?: boolean; scale?: number; className?: string }) {
   const style = scale < 1 ? { transform: `scale(${scale.toFixed(2)})` } : undefined;
   const src = garmentImage(g, small);
   if (src) return <img src={src} alt="" loading="lazy" decoding="async" className={className} style={style} />;
-  const color = g.colors[0]?.hex ?? "#A69E92";
+  const { path, color } = silhouette(g);
   return (
     <svg viewBox="0 0 100 100" aria-hidden="true" className={className} style={style}>
-      <path d={shapeFor(g)} fill={color} stroke={darken(color)} strokeWidth={1} strokeLinejoin="round" />
+      <path d={path} fill={color} stroke={darken(color)} strokeWidth={1} strokeLinejoin="round" />
     </svg>
   );
 }
@@ -84,6 +87,7 @@ function lengthOf(g: Garment): number {
       return 0;
   }
 }
+const CROSSBODY = /crossbody|messenger|belt bag|fanny|sling/i;
 /** Real longest side in centimetres of a pair of shoes, a bag, a ring and so on, as it lies in the
  * photo. `a` is the photo's width / height: it tells a long, laid-out piece from a closed or coiled one. */
 function longestOf(g: Garment, a: number): number {
@@ -103,12 +107,12 @@ function longestOf(g: Garment, a: number): number {
       return is(/stick|cane|\blong\b|golf/) || slim > 6 ? 88 : 28;
     case "bag": // with its handles
       if (is(/clutch|evening|wristlet/)) return 24;
-      if (is(/crossbody|messenger|belt bag|fanny|sling/)) return 28;
+      if (is(CROSSBODY)) return 28;
       if (is(/tote|shopper/)) return 44;
       return is(/backpack|rucksack/) ? 45 : 36;
     case "accessory":
       if (is(/glasses/)) return 15;
-      if (is(/belt/)) return slim > 4 ? 100 : 14;
+      if (is(/belt/)) return slim > 6 ? 100 : slim < 1.25 ? 14 : 50; // straight, rolled up, or folded once or in a loop
       if (is(/scarf|shawl/)) return slim > 3 ? 90 : 50;
       if (is(/bandana/)) return 40;
       if (is(/headband|hair|scrunchie/)) return 13;
@@ -119,11 +123,21 @@ function longestOf(g: Garment, a: number): number {
       return is(/riding|knee|tall/) ? 46 : 29;
   }
 }
+/** The size of a small piece in a look, where some are drawn larger than life. Jewelry, to be seen, the smallest
+ * the most: earrings of 4 cm as 12, a necklace of 24 as it is. Bags, so that none looks smaller than the shoes:
+ * a crossbody the most, as its strap takes up much of the photo. Accessories under 30 cm: sunglasses of 15 as 23. */
+function drawnSize(g: Garment, a: number): number {
+  const real = longestOf(g, a);
+  if (g.category === "jewelry") return 7 * real ** 0.39;
+  if (g.category === "bag") return CROSSBODY.test(`${g.type ?? ""} ${g.subcategory} ${g.name}`) ? 44 : Math.max(32, real * 1.12);
+  if (g.category === "accessory" && real < 30) return 30 * (real / 30) ** 0.4;
+  return real;
+}
 /** How much of its square each piece fills where pieces are shown side by side. Clothes fill it; shoes, bags
  * and jewelry are smaller, in the right order but not to scale, or an earring would be a dot. The largest
  * piece shown always fills its square, so jewelry on its own is still easy to see. */
 export function tileScales(items: Garment[]): (g: Garment) => number {
-  const size = (g: Garment) => (g.category === "shoes" || isExtra(g) ? Math.min(100, longestOf(g, 1)) : 100);
+  const size = (g: Garment) => (g.category === "shoes" || isExtra(g) ? Math.min(100, longestOf(g, 1.5)) : 100); // 1.5: as most are photographed
   const largest = Math.max(1, ...items.map(size));
   return (g) => Math.min(1, (size(g) / largest) ** 0.3);
 }
@@ -365,7 +379,7 @@ function arrange(items: Garment[], shapeOf: (g: Garment) => Shape, roll: () => n
   const tilt = (from: number, to: number) => from + roll() * (to - from);
 
   const box = (g: Garment, z: number, angle: number): Box => {
-    const { aspect: a, body } = shapeOf(g), long = longestOf(g, a), wide = bodyOf(g);
+    const { aspect: a, body } = shapeOf(g), long = drawnSize(g, a), wide = bodyOf(g);
     let h = lengthOf(g) || (a >= 1 ? long / a : long);
     // Mostly by the body's width: a hood or a photo from an angle throws the length off.
     if (wide && body < 1) h *= Math.min(1.4, Math.max(0.85, (wide / (h * a * body)) ** 0.7));
@@ -428,26 +442,43 @@ function arrange(items: Garment[], shapeOf: (g: Garment) => Shape, roll: () => n
   return out;
 }
 
-export function FlatLay({ garments, small = false, label }: { garments: Garment[]; small?: boolean; label: string }) {
-  const items = garments.slice(0, 10);
-  // Measured on the small pictures, which load fast; both sizes have the same proportions.
-  const srcs = items.map((g) => garmentImage(g, true)).filter((s): s is string => !!s);
-  const [frame, near] = useNear();
-  const ready = useShapes(near ? srcs : NONE) && near;
-  const shapeOf = (g: Garment) => shapes.get(garmentImage(g, true) ?? "") ?? PLAIN;
-
-  const boxes = ready ? compose(items, shapeOf) : [];
+/** Where each piece of a look goes, as shares of a square frame, from back to front. Not only for the
+ * screen: the magazine draws its looks from this. */
+export interface Placed { g: Garment; left: number; top: number; width: number; height: number; tilt: number; z: number }
+function place(items: Garment[]): Placed[] {
+  const boxes = compose(items, (g) => shapes.get(garmentImage(g, true) ?? "") ?? PLAIN);
   const all = bounds(boxes);
   const scale = (1 - 2 * MARGIN) / Math.max(sideOf(all), 1);
   const midX = (all.x0 + all.x1) / 2, midY = (all.y0 + all.y1) / 2;
+  return boxes.map((b) => ({
+    g: b.g, tilt: b.tilt, z: b.z, width: b.w * scale, height: b.h * scale,
+    left: 0.5 + (b.x - b.w / 2 - midX) * scale, top: 0.5 + (b.y - b.h / 2 - midY) * scale,
+  }));
+}
+const drawn = (garments: Garment[]) => garments.slice(0, 10);
+// Measured on the small pictures, which load fast; both sizes have the same proportions.
+const measured = (items: Garment[]) => items.map((g) => garmentImage(g, true)).filter((s): s is string => !!s);
+
+export async function placeLook(garments: Garment[]): Promise<Placed[]> {
+  const items = drawn(garments);
+  await Promise.all(measured(items).map(loadShape));
+  return place(items).sort((a, b) => a.z - b.z);
+}
+
+export function FlatLay({ garments, small = false, label }: { garments: Garment[]; small?: boolean; label: string }) {
+  const items = drawn(garments);
+  const srcs = measured(items);
+  const [frame, near] = useNear();
+  const ready = useShapes(near ? srcs : NONE) && near;
+  const placed = ready ? place(items) : [];
 
   return (
     <div ref={frame} className="flatlay" role="img" aria-label={label}>
-      {boxes.map((b) => {
+      {placed.map((b) => {
         const style: CSSProperties = {
-          left: `${(0.5 + (b.x - b.w / 2 - midX) * scale) * 100}%`,
-          top: `${(0.5 + (b.y - b.h / 2 - midY) * scale) * 100}%`,
-          width: `${b.w * scale * 100}%`,
+          left: `${b.left * 100}%`,
+          top: `${b.top * 100}%`,
+          width: `${b.width * 100}%`,
           transform: `rotate(${b.tilt.toFixed(1)}deg)`,
           zIndex: b.z,
         };

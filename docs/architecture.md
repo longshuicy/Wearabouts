@@ -73,6 +73,15 @@ The analysis combines statistics with text from the model. Each purchase idea is
 
 On the Wardrobe page, counts such as colors, styles and dressiness are worked out in the browser from the current labels, so they are right even when the notes are older.
 
+## Magazine
+
+`/magazine` (`web/src/pages/Magazine.tsx`, `web/src/magazine/`) lays the wardrobe out in pages the size of the paper, and the browser's print dialog saves them as a PDF. It needs no AI and nothing from the backend beyond the usual data.
+
+- `sections.tsx` says what goes in. A section without data is left out. All text comes from the pieces, looks and analysis; the analysis carries its date, and says so when it is out of date.
+- `usePages.ts` measures the rows off screen and fills pages with them, so nothing is cut in two and the contents page knows the page numbers.
+- `draw.ts` draws each look and piece as a JPEG on the page's own colour. Browsers store transparent pictures and CSS shadows uncompressed, which made the PDF several times larger.
+- The weekly plan, location and forecast are left out on purpose, because a PDF is easily passed on.
+
 ## Weekly plan
 
 Built in the browser (`planner.ts`) for this week and the next, Monday first, weekdays only unless the weekend is included. Days that have passed keep the look they had (remembered per browser).

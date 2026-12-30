@@ -1,9 +1,13 @@
 import { CATEGORIES } from "../data/categories";
 import type { AppConfig, Garment, LaundryRules, Outfit } from "../data/types";
+import { readJson } from "./storage";
 
 /** longest: beyond this, worn clothes wait too long. keep: wash with a third left, so there is something to choose from. */
 export const LAUNDRY_DEFAULTS = { load: 15, longest: 14, keep: 33 };
 export type LaundrySettings = typeof LAUNDRY_DEFAULTS;
+
+export const LOAD_KEY = "wearabouts:laundry-load"; // where the load was kept before it was saved with the plan
+export const LOADS = { 10: "Small, 10 pieces", 15: "Medium, 15 pieces", 20: "Large, 20 pieces" };
 
 /** The config with the user's own number of wears per wash. */
 export function withWears(config: AppConfig, { wears = {} }: LaundryRules): AppConfig {
@@ -74,4 +78,17 @@ export function laundryPace(looks: Outfit[], garments: Map<string, Garment>, con
     looks: looks.length, stretch, ideal, load: Math.round((ideal ?? stretch) * perDay),
     first: CATEGORIES.find((c) => c.id === first)?.many ?? null,
   };
+}
+
+/** The pace in each kind of weather, with the user's own rules, coldest first. */
+export function laundryByWeather(outfits: Outfit[], garments: Map<string, Garment>, defaults: AppConfig, own: LaundryRules) {
+  const config = withWears(defaults, own);
+  const savedLoad = readJson<number>(LOAD_KEY);
+  const rules = { ...LAUNDRY_DEFAULTS, ...(savedLoad && savedLoad in LOADS && { load: savedLoad }), ...own };
+  const looks = outfits.filter((o) => o.complete !== false);
+  const rows = Object.entries(config.temperature_bands_c).map(([band, temps]) => ({
+    band, temps, ...laundryPace(looks.filter((o) => o.facets.temperature?.includes(band)), garments, config, rules),
+  }));
+  const firsts = [...new Set(rows.filter((r) => r.ideal !== null).map((r) => r.first?.toLowerCase()).filter((f): f is string => !!f))];
+  return { config, rules, rows, firsts };
 }

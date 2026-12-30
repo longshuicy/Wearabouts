@@ -13,6 +13,7 @@ It runs on your own computer, for one user. Photos are cut out locally; AI steps
 - **Lookbook**: filter looks by occasion, temperature, weather, style and more.
 - **Analysis**: your style in detail, styles and brands for inspiration, what you use most and least, gaps, and what would be worth adding.
 - **Laundry**: how often to wash in each kind of weather, and how long your looks would last.
+- **Magazine**: save everything as a PDF laid out like a fashion magazine, with a cover, your looks, every piece and the analysis. Open it with "Export as PDF" on the Wardrobe page.
 - **Your stylist**: add your own taste and rules in Settings.
 - **AI enhancement** (optional, paid): tidies wrinkles and lighting. The original cut-out is kept.
 

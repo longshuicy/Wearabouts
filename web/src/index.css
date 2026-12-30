@@ -142,6 +142,7 @@ select {
 .page-lead .small, .page-lead .weather-meta, .page-lead .link-btn { font-size: 14px; }
 .page-lead p { margin: 0; }
 @media (max-width: 899px) { .page-lead { flex: 1 1 0; flex-direction: column; align-items: flex-start; } .page-head .page-lead { flex-basis: 100%; } }
+.wardrobe > header .page-lead { flex: 1 0 auto; } /* its buttons go below when they do not fit */
 
 .topbar { position: sticky; top: 0; z-index: 20; background: var(--bg); border-bottom: 1px solid var(--hairline); padding-top: env(safe-area-inset-top, 0px); }
 .topbar-inner { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 0 16px; min-height: 48px; }

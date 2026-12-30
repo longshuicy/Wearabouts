@@ -1,21 +1,17 @@
 import { useState } from "react";
 import type { AppConfig, Garment, Outfit } from "../data/types";
 import { capitalize } from "../lib/dates";
-import { LAUNDRY_DEFAULTS, laundryPace, withWears } from "../lib/laundry";
-import { deg, type Units } from "../lib/units";
+import { LAUNDRY_DEFAULTS, LOAD_KEY, LOADS, laundryByWeather } from "../lib/laundry";
+import { bandRange } from "../lib/units";
 import { useUnits } from "./WeatherLine";
 import { useStore } from "../store/store";
-import { readJson, writeJson } from "../lib/storage";
+import { writeJson } from "../lib/storage";
 
-const LOAD_KEY = "wearabouts:laundry-load"; // where the load was kept before it was saved with the plan
-const LOADS = { 10: "Small, 10 pieces", 15: "Medium, 15 pieces", 20: "Large, 20 pieces" };
 const LONGEST = { 7: "1 week", 10: "10 days", 14: "2 weeks", 21: "3 weeks", 28: "4 weeks" };
 const KEEP = { 0: "Nothing, wear it all", 25: "A quarter", 33: "A third", 50: "Half" };
 const WEARS = [1, 2, 3, 4, 5, 6, 8, 10, 15, 20, 30];
 
 const days = (n: number) => `${n} ${n === 1 ? "day" : "days"}`;
-const range = ([lo, hi]: [number, number], units: Units) =>
-  lo <= -50 ? `below ${deg(hi, units)}` : hi >= 50 ? `above ${deg(lo, units)}` : `${deg(lo, units)}–${deg(hi, units)}`;
 
 /** How often to do the laundry, and how long it could wait, in each kind of weather. Needs no AI. */
 export function LaundryPaceTable({ outfits, garments, config }: { outfits: Outfit[]; garments: Map<string, Garment>; config: AppConfig }) {
@@ -23,9 +19,8 @@ export function LaundryPaceTable({ outfits, garments, config }: { outfits: Outfi
   const [editing, setEditing] = useState(false);
   const units = useUnits();
   const defaults = config; // before the user's own rules
-  config = withWears(config, state.laundry);
-  const savedLoad = readJson<number>(LOAD_KEY);
-  const rules = { ...LAUNDRY_DEFAULTS, ...(savedLoad && savedLoad in LOADS && { load: savedLoad }), ...state.laundry };
+  const { rules, rows, firsts, config: current } = laundryByWeather(outfits, garments, defaults, state.laundry);
+  config = current;
   const { load, longest: wait, keep } = rules;
   const washed = Object.entries(config.wear_groups).filter(([, g]) => g.wears_before_wash);
   const changed = load !== LAUNDRY_DEFAULTS.load || wait !== LAUNDRY_DEFAULTS.longest || keep !== LAUNDRY_DEFAULTS.keep
@@ -34,14 +29,9 @@ export function LaundryPaceTable({ outfits, garments, config }: { outfits: Outfi
     writeJson(LOAD_KEY, null);
     dispatch({ type: "laundry", rules: null });
   };
-  const looks = outfits.filter((o) => o.complete !== false);
-  const rows = Object.entries(config.temperature_bands_c).map(([band, temps]) => ({
-    band, temps, ...laundryPace(looks.filter((o) => o.facets.temperature?.includes(band)), garments, config, rules),
-  }));
   const known = rows.filter((r) => r.ideal !== null);
   const ideals = known.map((r) => r.ideal!);
   const [soonest, latest] = [Math.min(...ideals), Math.max(...ideals)];
-  const firsts = [...new Set(known.map((r) => r.first?.toLowerCase()).filter(Boolean))];
   const longest = known.length ? known.reduce((a, b) => (b.stretch > a.stretch ? b : a)) : null;
   const shortest = known.length ? known.reduce((a, b) => (b.stretch < a.stretch ? b : a)) : null;
 
@@ -83,7 +73,7 @@ export function LaundryPaceTable({ outfits, garments, config }: { outfits: Outfi
           <tbody>
             {rows.map((r) => (
               <tr key={r.band}>
-                <th scope="row">{capitalize(r.band)} <span className="muted small">{range(r.temps, units)}</span></th>
+                <th scope="row">{capitalize(r.band)} <span className="muted small">{bandRange(r.temps, units)}</span></th>
                 {r.ideal === null
                   ? <td colSpan={3} className="muted">Too few looks to say ({r.looks})</td>
                   : <><td><strong>Every {days(r.ideal)}</strong></td><td>Up to {days(r.stretch)}</td><td>{r.load} pieces</td></>}

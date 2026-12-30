@@ -176,9 +176,12 @@ export default function Wardrobe() {
               {working > 0 && ` · working on ${working}…`}
             </p>
           </div>
-          <button className="pill pill-dark" onClick={() => fileInput.current?.click()} disabled={!!uploading} title="One piece per photo. You can also drop photos on this page.">
-            {uploading ? `Adding ${uploading.now} of ${uploading.of}…` : "+ Add pieces"}
-          </button>
+          <div className="row gap-8">
+            {data.garments.length > 0 && <Link className="pill" to="/magazine" title="Your whole wardrobe as a magazine, to save or print">Export as PDF</Link>}
+            <button className="pill pill-dark" onClick={() => fileInput.current?.click()} disabled={!!uploading} title="One piece per photo. You can also drop photos on this page.">
+              {uploading ? `Adding ${uploading.now} of ${uploading.of}…` : "+ Add pieces"}
+            </button>
+          </div>
           <input
             ref={fileInput}
             type="file"
