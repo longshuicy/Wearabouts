@@ -52,7 +52,7 @@ The model proposes; code decides:
 
 The rules depend on the labels, so a label that contradicts a piece's name (a "sweater" in the base layer) is flagged for you to change or keep. A label you set yourself is never questioned.
 
-Each step of a build is one AI request around up to 8 pieces, and the last step is the analysis. While it runs, pieces can't be edited or deleted (the API answers 409); pausing or stopping unlocks them. Week and Lookbook stay usable.
+Each batch of a build is one AI request that features up to 8 pieces, and the analysis comes after the last batch. While it runs, pieces can't be edited or deleted (the API answers 409); pausing or stopping unlocks them. Week and Lookbook stay usable.
 
 Correcting a piece re-checks its looks. Deleting one swaps in a recorded substitute, or removes the look.
 

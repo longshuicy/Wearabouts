@@ -6,7 +6,8 @@ export function BuildBanner({ page }: { page: "week" | "lookbook" }) {
   const { pending, held, locked, step } = useBuild();
   const job = pending?.job;
   if (job?.kind !== "looks" || !(locked || held)) return null;
-  const at = step ? `, step ${step.now} of ${step.of}` : "";
+  const batches = step ? step.of - 1 : 0; // the last step is the analysis
+  const at = !step ? "" : step.now > batches ? ", writing your analysis" : `, batch ${step.now} of ${batches}`;
   const after = job.replace
     ? "When it finishes, your looks are replaced, except favourites, the ones you made and the ones on days you locked or picked."
     : "New looks are added when it finishes.";
