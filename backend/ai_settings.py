@@ -30,7 +30,7 @@ CATALOG: dict[str, dict[str, Any]] = {
         "defaults": {"labelling": "claude-opus-5-5", "looks": "claude-opus-5-5"},
         "pricing": "https://www.anthropic.com/pricing#api",
         "keys": "https://platform.claude.com/settings/keys",
-        "key_note": "API use is billed separately from a Claude.ai subscription, so the account needs credit.",
+        "key_note": "The account needs API credit. Claude Max, Ultra and Team plans include some each month; with other plans it is bought separately.",
     },
     "openai": {
         "label": "OpenAI",

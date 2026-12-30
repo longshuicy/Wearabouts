@@ -213,9 +213,6 @@ export function WardrobeAnalysis({ onOpen }: { onOpen: (id: string) => void }) {
                 </div>
               ))}
             </Section>
-            <Section title="Laundry" wide empty={!a?.laundry.length && "You have enough clean clothes for a week."}>
-              {a?.laundry.map((l) => <p key={l.title} className="analysis-text"><strong>{l.title}.</strong> {l.note}</p>)}
-            </Section>
           </>
         )}
       </div>

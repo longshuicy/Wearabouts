@@ -304,12 +304,12 @@ button.garment-row { width: 100%; border-width: 1px 0 0; border-style: solid; bo
 .page-tabs .count { font-weight: 400; }
 @media (max-width: 899px) { .search { flex-basis: 100%; } .sort-label { display: none; } }
 .overview { display: grid; }
-.overview-name { grid-column: span 2; margin: 0; padding: 2px 4px; display: flex; flex-direction: column; justify-content: flex-end; font-size: 12px; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
-.overview-name span { font-weight: 400; color: var(--muted); }
 .overview-tile { position: relative; aspect-ratio: 1; min-width: 0; padding: 3px; border: 1px solid var(--hairline); border-radius: 2px; background: var(--canvas); }
 .overview-tile img, .overview-tile svg { width: 100%; height: 100%; object-fit: contain; }
 .overview-tile:hover, .overview-tile:focus-visible { border-color: var(--dash); z-index: 1; }
 .overview-flag { position: absolute; right: 3px; top: 3px; width: 8px; height: 8px; border-radius: 50%; background: var(--notice-icon); }
+@media (max-width: 599px) { .page-tabs { gap: 14px; } .page-tabs button { font-size: 14px; white-space: nowrap; } }
+.tab-flag { position: static; display: inline-block; margin-left: 6px; vertical-align: 2px; }
 .piece-row { display: flex; flex-wrap: wrap; gap: 6px; }
 .piece-row .overview-tile { width: 60px; }
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {
@@ -333,6 +333,15 @@ button.garment-row { width: 100%; border-width: 1px 0 0; border-style: solid; bo
 .traits > div { padding: 12px 0; border-top: 1px solid var(--hairline); }
 .traits dt { font-size: 14px; font-weight: 600; }
 .traits dd { margin: 2px 0 0; font-size: 14px; line-height: 1.55; }
+.laundry-facts dd { font-size: 28px; }
+.analysis-part > * { min-width: 0; }
+.table-scroll { overflow-x: auto; }
+.pace { width: 100%; border-collapse: collapse; font-size: 14px; text-align: left; }
+.pace th, .pace td { padding: 10px 16px 10px 0; border-top: 1px solid var(--hairline); white-space: nowrap; font-weight: 400; }
+.pace thead th { border-top: none; font-size: 13px; color: var(--muted); }
+.pace tbody th { font-weight: 600; }
+.pace tbody th span { font-weight: 400; margin-left: 4px; }
+@media (max-width: 599px) { .pace { font-size: 13px; } .pace th, .pace td { padding-right: 8px; } .pace tbody th span { display: block; margin: 0; } }
 .bar-groups { display: grid; gap: 24px 48px; }
 .bar-row { display: grid; grid-template-columns: 110px 1fr 40px; align-items: center; gap: 10px; font-size: 13px; }
 .bar-row > :last-child { text-align: right; }
@@ -511,6 +520,7 @@ button.edit-art:hover, button.edit-art:focus-visible { border-color: var(--dash)
 
 /* Wardrobe: building looks */
 .looks-panel { padding: 12px 14px; border: 1px solid var(--hairline); border-radius: 6px; background: var(--surface); }
+.looks-panel .notice { overflow-wrap: anywhere; }
 .looks-panel.is-slim { padding: 4px 12px; }
 .build-banner { gap: 12px; }
 .build-banner .spinner { flex: none; }

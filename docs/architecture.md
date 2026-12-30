@@ -65,6 +65,8 @@ You can build a look yourself, or swap, add and remove pieces in one (`LookEdito
 - Temperature, style and other tags are worked out from the pieces' labels each time. You set the name, occasions and note.
 - The week can suggest a handmade look like any other, but not while something is missing (such as shoes) or without an occasion.
 
+### Analysis
+
 The analysis combines statistics with text from the model. Each purchase idea is tested by building looks with it, and dropped if it adds fewer than three. The model also writes a style profile (color, shape, fabric, dressiness and layering notes, plus combinations of pieces that work) and inspiration: styles to try with pieces you own, brands with a price level, and picture searches. Brands come from what the model knows and are not checked. Garment ids that don't exist are removed. If the model fails, the previous notes are kept.
 
 On the Wardrobe page, counts such as colors, styles and dressiness are worked out in the browser from the current labels, so they are right even when the notes are older.
@@ -89,7 +91,13 @@ There is no laundry tracking. Each piece belongs to a wear group (tops, jeans, s
 
 - Counting starts again each Monday, whatever day you do the laundry.
 - It counts planned looks, not what was really worn.
-- `wears_before_wash` and `laundry_weekdays` don't affect the plan. The wardrobe analysis uses them to estimate whether you have enough clean clothes.
+- `wears_before_wash` and `laundry_weekdays` don't affect the plan. The analysis gives them to the model as a weekly check of whether there are enough clean clothes.
+
+### Laundry
+
+The Laundry tab (`web/src/lib/laundry.ts`) needs no AI. It uses `wears_before_wash` to estimate, for each kind of weather, how many days in a row the current looks last and how often to wash: when a load is full, at most every 14 days, and with a third of the stretch left. Jeans use the `jeans` group when the AI labelled them `bottoms`.
+
+### Saving and weather
 
 The plan is saved to the backend with a revision number, so devices don't overwrite each other.
 Weather comes from Open-Meteo, for your location, a city you pick, or the default in `config/preferences.yaml`.

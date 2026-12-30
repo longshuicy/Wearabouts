@@ -10,6 +10,7 @@ import { PauseButton } from "../components/PauseButton";
 import { TypePills } from "../components/TypePills";
 import { Overview } from "../components/Overview";
 import { WardrobeAnalysis } from "../components/WardrobeAnalysis";
+import { LaundryPaceTable } from "../components/LaundryPace";
 import { LooksPanel } from "../components/LooksPanel";
 import { CATEGORIES, isExtra } from "../data/categories";
 import { useBuild } from "../data/BuildProvider";
@@ -26,18 +27,21 @@ type Sort = keyof typeof SORTS;
 const SORT_KEY = "wearabouts:wardrobe-sort";
 const VIEW_KEY = "wearabouts:wardrobe-view";
 
-type Tab = "collection" | "analysis" | "looks";
+const TABS = ["collection", "analysis", "laundry", "looks"] as const;
+type Tab = (typeof TABS)[number];
 
-// Three tabs: the pieces (Collection), what the AI makes of them (Analysis, ?tab=analysis) and building
-// looks from them (New looks, ?tab=looks). A build that is running, paused or failed shows on every tab.
+// Four tabs: the pieces (Collection), what the AI makes of them (Analysis, ?tab=analysis), how often to wash
+// them (Laundry, ?tab=laundry) and building looks from them (New looks, ?tab=looks). A build that is running or paused shows on every tab; a failed
+// one only marks the New looks tab on Collection and Laundry, to leave them the room.
 export default function Wardrobe() {
   const { data, error, reload } = useWardrobe();
   const [cat, setCat] = useState<Category | "all" | "check">("all");
   const [type, setType] = useState<string | null>(null);
   const [params, setParams] = useSearchParams();
   const asked = params.get("tab");
-  const tab: Tab = asked === "analysis" || asked === "looks" ? asked : "collection";
+  const tab: Tab = TABS.find((t) => t === asked) ?? "collection";
   const { pending, active, held } = useBuild();
+  const failed = pending?.job?.status === "failed";
   const [sort, setSort] = useState<Sort>(() => {
     const saved = readJson<string>(SORT_KEY);
     return saved && saved in SORTS ? (saved as Sort) : "newest";
@@ -174,12 +178,12 @@ export default function Wardrobe() {
       <PauseButton />
       <EnhanceStopped link />
       {uploadError && <p className="notice" role="alert">{uploadError}</p>}
-      {tab !== "looks" && (active || held || pending?.due || pending?.job?.status === "failed") && <LooksPanel slim />}
+      {tab !== "looks" && (active || held || pending?.due || (failed && tab === "analysis")) && <LooksPanel slim />}
 
       <div className="page-tabs" role="tablist" aria-label="Wardrobe">
-        {(["collection", "analysis", "looks"] as const).map((t) => (
+        {TABS.map((t) => (
           <button key={t} role="tab" id={`tab-${t}`} aria-selected={tab === t} aria-controls="wardrobe-panel" onClick={() => setParams(t === "collection" ? {} : { tab: t }, { replace: true })}>
-            {t === "looks" ? <>New looks{ready > 0 && <span className="count" title={`${ready} new or corrected pieces to build looks from`}> ({ready})</span>}</> : capitalize(t)}
+            {t === "looks" ? <>New looks{ready > 0 && <span className="count" title={`${ready} new or corrected pieces to build looks from`}> ({ready})</span>}{failed && <span className="overview-flag tab-flag" role="img" aria-label="The last run didn’t work" title="The last run didn’t work" />}</> : capitalize(t)}
           </button>
         ))}
       </div>
@@ -236,7 +240,7 @@ export default function Wardrobe() {
           )}
         </div>}
         {view === "all" ? (
-          <Overview items={items} grouped={shownCat === "all"} flag={tileStatus} onOpen={setOpenId} />
+          <Overview items={items} flag={tileStatus} onOpen={setOpenId} />
         ) : <div className="garment-grid">
           {items.map((g) => (
             <button key={g.id} className="garment-tile" onClick={() => setOpenId(g.id)} aria-label={`${g.name}: ${workingLabel(g) ?? tileStatus(g) ?? "edit"}${g.enhanced ? ", AI-enhanced picture" : ""}`}>
@@ -253,6 +257,13 @@ export default function Wardrobe() {
       </section>}
       {open && <GarmentSheet garment={open} config={config} onClose={() => setOpenId(null)} />}
 
+      {tab === "laundry" && (
+        <div id="wardrobe-panel" role="tabpanel" aria-labelledby="tab-laundry" className="stack-16">
+          <p className="analysis-text muted">How often to wash, from your looks and how many wears each piece takes.</p>
+          {config && <LaundryPaceTable outfits={outfits} garments={garmentById} config={config} />}
+          {data.analysis?.laundry.map((l) => <p key={l.title} className="analysis-text"><strong>{l.title}.</strong> {l.note}</p>)}
+        </div>
+      )}
       {tab === "looks" && <div id="wardrobe-panel" role="tabpanel" aria-labelledby="tab-looks"><LooksPanel /></div>}
       {tab === "analysis" && <div id="wardrobe-panel" role="tabpanel" aria-labelledby="tab-analysis"><WardrobeAnalysis onOpen={setOpenId} /></div>}
     </div>
