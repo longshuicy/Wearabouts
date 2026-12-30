@@ -75,7 +75,7 @@ export function WardrobeAnalysis({ onOpen }: { onOpen: (id: string) => void }) {
         <Fact value={garments.length} label={garments.length === 1 ? "piece" : "pieces"} />
         <Fact value={outfits.length} label={outfits.length === 1 ? "look" : "looks"} />
         <Fact value={`${clothes.length ? Math.round(((clothes.length - unused.length) / clothes.length) * 100) : 0}%`} label="of your clothes are in a look" />
-        <Fact value={unused.length} label="not in any look yet" />
+        <Fact value={unused.length} label="not in any look yet" to={unused.length ? "/wardrobe?show=unused" : undefined} />
       </dl>
 
       <div className="pill-scroll" role="tablist" aria-label="Analysis">
@@ -220,8 +220,8 @@ export function WardrobeAnalysis({ onOpen }: { onOpen: (id: string) => void }) {
   );
 }
 
-function Fact({ value, label }: { value: number | string; label: string }) {
-  return <div><dd className="serif">{value}</dd><dt>{label}</dt></div>;
+function Fact({ value, label, to }: { value: number | string; label: string; to?: string }) {
+  return <div><dd className="serif">{value}</dd><dt>{to ? <Link to={to}>{label}</Link> : label}</dt></div>;
 }
 
 function Section({ title, note, wide = false, empty, children }: { title: string; note?: string; wide?: boolean; empty?: string | false; children?: ReactNode }) {

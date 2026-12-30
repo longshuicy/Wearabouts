@@ -178,7 +178,12 @@ export function LooksPanel({ slim = false }: { slim?: boolean }) {
         <p className="small muted">{plural(p.unlabelled, "piece")} without a category can't be in looks yet.</p>
       )}
       {p.job?.status === "stopped" && <p className="small muted">The last build was stopped, so your looks didn't change.</p>}
-      {p.job?.status === "failed" && <p className="notice">The last run didn't work: {p.job.error}</p>}
+      {p.job?.status === "failed" && (
+        <details className="build-steps small">
+          <summary>{/network error/i.test(p.job.error ?? "") ? "The last run couldn’t reach the AI service. Try again later." : "The last run didn’t work."} Details</summary>
+          <p className="muted">{p.job.error}</p>
+        </details>
+      )}
       {error && <p className="notice" role="alert">{error}</p>}
     </section>
   );

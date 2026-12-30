@@ -88,15 +88,14 @@ export default function Day() {
       </div>
 
       <header className="today-head">
-        <div className="row-between">
-          <span className="eyebrow">{isToday ? "Today" : "The Weekly Edit"}</span>
-          <span className="eyebrow">{shortDate(date)}</span>
-        </div>
         <div className="row-between wrap">
-          <WeatherLine w={day.weather} />
+          <div className="page-lead">
+            <h1 className="serif occasion-title">{occasionLabel(config, day.occasion)}</h1>
+            <span className="eyebrow">{isToday && "Today · "}{shortDate(date)}</span>
+          </div>
           {!day.past && <button className="text-btn" onClick={() => setSheet(true)}>Change occasion</button>}
         </div>
-        <h1 className="serif occasion-title">{occasionLabel(config, day.occasion)}</h1>
+        <WeatherLine w={day.weather} />
       </header>
 
       {outfit ? (

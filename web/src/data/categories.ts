@@ -24,3 +24,6 @@ export const isExtra = (g: Garment) => EXTRAS.includes(g.category);
 export const typeLabel = (type: string) => (type.startsWith("other ") ? "Other" : capitalize(type));
 /** What to call a piece: its type, or the AI's own word when the type says little. */
 export const typeOf = (g: Garment) => capitalize(g.type && !g.type.startsWith("other ") ? g.type : g.subcategory);
+
+/** Cut out and labelled, so it can go in a look. */
+export const canBeInLook = (g: Garment | undefined) => !!g?.category && (g.status ?? "ready") === "ready";

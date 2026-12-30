@@ -56,6 +56,8 @@ Each step of a build is one AI request around up to 8 pieces, and the last step 
 
 Correcting a piece re-checks its looks. Deleting one swaps in a recorded substitute, or removes the look.
 
+Any look can be deleted from its page. For an AI look, a running build has to finish, or be paused or stopped, first. The AI isn't told what you deleted, so a later build may suggest something similar.
+
 ### Looks made by hand
 
 You can build a look yourself, or swap, add and remove pieces in one (`LookEditor.tsx`). It is saved with `handmade: true`. Changing an AI look saves your own version and leaves the original, unless you tick "Replace the original look" (then your version takes over its days and favourite mark; not possible during a build); from a day's page, your version goes on that day.
@@ -95,7 +97,7 @@ There is no laundry tracking. Each piece belongs to a wear group (tops, jeans, s
 
 ### Laundry
 
-The Laundry tab (`web/src/lib/laundry.ts`) needs no AI. It uses `wears_before_wash` to estimate, for each kind of weather, how many days in a row the current looks last and how often to wash: when a load is full, at most every 14 days, and with a third of the stretch left. Jeans use the `jeans` group when the AI labelled them `bottoms`.
+The Laundry tab (`web/src/lib/laundry.ts`) needs no AI. It uses `wears_before_wash` to estimate, for each kind of weather, how many days in a row the current looks last and how often to wash: when a load is full, at most every 14 days, and with a third of the stretch left. The user can change the wears per wash, load, longest wait and how much to keep clean on the tab; the numbers follow at once. Changes are saved with the plan (`laundry`), and the next analysis uses the changed wears too. Jeans use the `jeans` group when the AI labelled them `bottoms`.
 
 ### Saving and weather
 

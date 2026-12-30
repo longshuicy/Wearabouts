@@ -6,7 +6,7 @@ import { BackIcon } from "../components/Icons";
 import { PiecePicker, type PickFor } from "../components/PiecePicker";
 import { times } from "../components/WearLimits";
 import { useUnits } from "../components/WeatherLine";
-import { CATEGORIES, MAX_PIECES } from "../data/categories";
+import { canBeInLook, CATEGORIES, MAX_PIECES } from "../data/categories";
 import { useBuild } from "../data/BuildProvider";
 import { useWardrobe, type Wardrobe } from "../data/WardrobeProvider";
 import type { AppConfig, Category, Garment, Outfit } from "../data/types";
@@ -21,7 +21,7 @@ const NAME_LENGTH = 80;
 
 // Build a look by hand (/look/new), or change one (/outfit/:id/edit): swap, add and remove pieces.
 // ?day= puts the result on that day, ?swap= and ?add= open the picker for that piece or category,
-// ?remove= starts without that piece. An AI look is never
+// ?remove= starts without that piece, ?with= starts a new look with those pieces (ids, comma-separated). An AI look is never
 // changed itself: the edit is saved as the user's own version, next to it or in its place. Rules only warn here.
 export default function LookEditor() {
   const { id } = useParams();
@@ -71,7 +71,9 @@ function Editor({ data, config, base }: { data: Wardrobe; config: AppConfig; bas
   const day = asked && /^\d{4}-\d\d-\d\d$/.test(asked) && asked >= todayKey() ? asked : null;
   const mine = !!base?.handmade;
 
-  const [ids, setIds] = useState<string[]>(() => (base?.garments ?? []).filter((x) => x !== params.get("remove")));
+  const [ids, setIds] = useState<string[]>(() => base
+    ? base.garments.filter((x) => x !== params.get("remove"))
+    : [...new Set((params.get("with") ?? "").split(","))].filter((x) => canBeInLook(data.garmentById.get(x))).slice(0, MAX_PIECES));
   const { locked } = useBuild(); // a running build would bring a replaced look back
   const [wantsReplace, setReplace] = useState(false);
   const replace = !!base && !mine && wantsReplace && !locked;

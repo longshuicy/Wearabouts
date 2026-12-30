@@ -386,7 +386,12 @@ def analyze(garments: list[dict], outfits: list[dict], args: argparse.Namespace)
     vocab = vocabulary(facets_cfg, occasions_cfg)
     bands = temperature_bands(facets_cfg)
 
-    stats = compute_stats(garments, outfits, vocab, load_wear_rules(), load_preferences())
+    wear_cfg = load_wear_rules()
+    for group, n in (getattr(args, "wears", None) or {}).items():  # the user's own laundry rules
+        rule = wear_cfg.get("wear_groups", {}).get(group)
+        if rule and rule.get("wears_before_wash"):
+            wear_cfg = {**wear_cfg, "wear_groups": {**wear_cfg["wear_groups"], group: {**rule, "wears_before_wash": n}}}
+    stats = compute_stats(garments, outfits, vocab, wear_cfg, load_preferences())
     sections = templated_sections(stats, garments, outfits)
     failed = None
 

@@ -297,6 +297,15 @@ class LooksInput:
     rules: dict[str, str] = field(default_factory=dict)  # the user's own, from Settings
     keep: set[str] | None = None  # starting over: the only old looks to keep
     salt: str = ""
+    wears: dict[str, int] = field(default_factory=dict)  # the user's own wears before a wash, by wear group
+
+
+def own_wears(session: Session) -> dict[str, int]:
+    """The laundry rules changed on the Laundry tab, saved with the planner state."""
+    row = session.get(PlannerState, 1)
+    laundry = (row.state or {}).get("laundry") if row else None
+    wears = laundry.get("wears") if isinstance(laundry, dict) else None
+    return {k: v for k, v in wears.items() if type(v) is int and v > 0} if isinstance(wears, dict) else {}
 
 
 def snapshot(session: Session, settings, job: Job) -> LooksInput:
@@ -321,7 +330,8 @@ def snapshot(session: Session, settings, job: Job) -> LooksInput:
                       ai_settings.get_ai(session)["rules"],
                       keep=kept_by_user(session) if job.params.get("replace") else None,
                       # A retry after a failure reuses the answers it already got; starting over again doesn't.
-                      salt=f"start-{looks_state(session).get('starts', 0)}" if job.params.get("replace") else "")
+                      salt=f"start-{looks_state(session).get('starts', 0)}" if job.params.get("replace") else "",
+                      wears=own_wears(session))
 
 
 def run(inp: LooksInput, on_progress=None) -> dict[str, Any]:
@@ -356,7 +366,7 @@ def run(inp: LooksInput, on_progress=None) -> dict[str, Any]:
     outfits = kept + new
     analysis = analyze(inp.garments, mine + outfits, analysis_args(
         inp.choice, use_llm=inp.choice is not None, rules=inp.rules.get("analysis"), looks_rules=inp.rules.get("looks"),
-        persona=inp.rules.get("persona"), check=on_progress))
+        persona=inp.rules.get("persona"), check=on_progress, wears=inp.wears))
     if failed := analysis.pop("failed", None):  # e.g. the provider is down
         if inp.kind == "analysis":
             raise RuntimeError(f"the analysis stayed as it was: {failed}")
