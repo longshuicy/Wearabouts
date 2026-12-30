@@ -42,12 +42,14 @@ function darken(hex: string, f = 0.85) {
   return `#${c(16)}${c(8)}${c(0)}`;
 }
 
-export function GarmentArt({ g, small = false, className }: { g: Garment; small?: boolean; className?: string }) {
+/** scale: how much of its frame the piece fills, from tileScales. */
+export function GarmentArt({ g, small = false, scale = 1, className }: { g: Garment; small?: boolean; scale?: number; className?: string }) {
+  const style = scale < 1 ? { transform: `scale(${scale.toFixed(2)})` } : undefined;
   const src = garmentImage(g, small);
-  if (src) return <img src={src} alt="" loading="lazy" decoding="async" className={className} />;
+  if (src) return <img src={src} alt="" loading="lazy" decoding="async" className={className} style={style} />;
   const color = g.colors[0]?.hex ?? "#A69E92";
   return (
-    <svg viewBox="0 0 100 100" aria-hidden="true" className={className}>
+    <svg viewBox="0 0 100 100" aria-hidden="true" className={className} style={style}>
       <path d={shapeFor(g)} fill={color} stroke={darken(color)} strokeWidth={1} strokeLinejoin="round" />
     </svg>
   );
@@ -82,13 +84,48 @@ function lengthOf(g: Garment): number {
       return 0;
   }
 }
-/** Longest side of a pair of shoes, a bag and so on. Jewelry is drawn larger than life, to be seen. */
-function longestOf(g: Garment): number {
-  if (g.category === "jewelry") return 18;
-  if (g.category === "umbrella") return 55;
-  if (g.category === "bag") return has(g, /backpack|tote/) ? 42 : has(g, /clutch|crossbody/) ? 26 : 32;
-  if (g.category !== "shoes") return 32;
-  return has(g, /riding|knee|tall/) ? 46 : 29;
+/** Real longest side in centimetres of a pair of shoes, a bag, a ring and so on, as it lies in the
+ * photo. `a` is the photo's width / height: it tells a long, laid-out piece from a closed or coiled one. */
+function longestOf(g: Garment, a: number): number {
+  const is = (re: RegExp) => has(g, re) || re.test(g.type ?? "");
+  const slim = Math.max(a, 1 / a);
+  switch (g.category) {
+    case "jewelry":
+      if (is(/earring|\bstuds?\b|\bhoops?\b/)) return a > 1.5 ? 2.5 : 4; // a pair of studs side by side; hoops and drops
+      if (is(/necklace|pendant|chain|choker/)) return 24;
+      if (is(/watch/)) return slim > 2.5 ? 23 : 8;
+      if (is(/bracelet|bangle|cuff/)) return slim > 2.5 ? 18 : 7;
+      if (is(/\brings?\b/)) return 2.5;
+      return is(/brooch|\bpin\b/) ? 4 : 6;
+    case "umbrella":
+      // Folded unless its name says otherwise: one lying at an angle has the proportions of an open one.
+      if (!g.image || is(/\bopen\b/)) return 98; // the drawing used without a photo is of an open one
+      return is(/stick|cane|\blong\b|golf/) || slim > 6 ? 88 : 28;
+    case "bag": // with its handles
+      if (is(/clutch|evening|wristlet/)) return 24;
+      if (is(/crossbody|messenger|belt bag|fanny|sling/)) return 28;
+      if (is(/tote|shopper/)) return 44;
+      return is(/backpack|rucksack/) ? 45 : 36;
+    case "accessory":
+      if (is(/glasses/)) return 15;
+      if (is(/belt/)) return slim > 4 ? 100 : 14;
+      if (is(/scarf|shawl/)) return slim > 3 ? 90 : 50;
+      if (is(/bandana/)) return 40;
+      if (is(/headband|hair|scrunchie/)) return 13;
+      if (is(/glove|mitten/)) return 24;
+      if (is(/\bhat\b|beanie|\bcap\b|beret/)) return 27;
+      return is(/tights|stockings/) ? 90 : 30;
+    default:
+      return is(/riding|knee|tall/) ? 46 : 29;
+  }
+}
+/** How much of its square each piece fills where pieces are shown side by side. Clothes fill it; shoes, bags
+ * and jewelry are smaller, in the right order but not to scale, or an earring would be a dot. The largest
+ * piece shown always fills its square, so jewelry on its own is still easy to see. */
+export function tileScales(items: Garment[]): (g: Garment) => number {
+  const size = (g: Garment) => (g.category === "shoes" || isExtra(g) ? Math.min(100, longestOf(g, 1)) : 100);
+  const largest = Math.max(1, ...items.map(size));
+  return (g) => Math.min(1, (size(g) / largest) ** 0.3);
 }
 const LEAD_Z = 30;
 const TRIES = 3; // arrangements tried per look; the one that fills the frame best is used
@@ -328,7 +365,7 @@ function arrange(items: Garment[], shapeOf: (g: Garment) => Shape, roll: () => n
   const tilt = (from: number, to: number) => from + roll() * (to - from);
 
   const box = (g: Garment, z: number, angle: number): Box => {
-    const { aspect: a, body } = shapeOf(g), long = longestOf(g), wide = bodyOf(g);
+    const { aspect: a, body } = shapeOf(g), long = longestOf(g, a), wide = bodyOf(g);
     let h = lengthOf(g) || (a >= 1 ? long / a : long);
     // Mostly by the body's width: a hood or a photo from an angle throws the length off.
     if (wide && body < 1) h *= Math.min(1.4, Math.max(0.85, (wide / (h * a * body)) ** 0.7));

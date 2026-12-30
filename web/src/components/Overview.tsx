@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import type { Garment } from "../data/types";
-import { GarmentArt } from "./FlatLay";
+import { GarmentArt, tileScales } from "./FlatLay";
 import { workingLabel } from "./Working";
 
 const GAP = 4;
@@ -19,6 +19,7 @@ export function Overview({ items, flag, onOpen, chosen, blocked }: {
   const box = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState(64);
   const count = items.length;
+  const scaleOf = tileScales(items);
 
   useLayoutEffect(() => {
     const el = box.current;
@@ -52,7 +53,7 @@ export function Overview({ items, flag, onOpen, chosen, blocked }: {
         const text = why ? `${g.name}: ${why}` : g.name;
         return (
           <button key={g.id} className={`overview-tile ${chosen?.includes(g.id) ? "is-chosen" : ""}`} aria-pressed={chosen ? chosen.includes(g.id) : undefined} disabled={!!chosen && blocked?.(g)} title={text} aria-label={text} onClick={() => onOpen(g.id)}>
-            <GarmentArt g={g} small />
+            <GarmentArt g={g} small scale={scaleOf(g)} />
             {why && <span className="overview-flag" />}
           </button>
         );
