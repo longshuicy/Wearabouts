@@ -90,20 +90,16 @@ export default function Week() {
         </div>
       </section>
 
-      <div className="row-between wrap">
-        <div className="chips" role="group" aria-label="Which week">
-          <button className={`pill pill-sm ${nextWeek ? "" : "pill-dark"}`} aria-pressed={!nextWeek} onClick={() => setParams({}, { replace: true })}>This week</button>
-          <button className={`pill pill-sm ${nextWeek ? "pill-dark" : ""}`} aria-pressed={nextWeek} onClick={() => setParams({ next: "" }, { replace: true })}>Next week</button>
+      <div className="week-bar">
+        <div className="view-switch" role="group" aria-label="Which week">
+          <button aria-pressed={!nextWeek} onClick={() => setParams({}, { replace: true })}>This week</button>
+          <button aria-pressed={nextWeek} onClick={() => setParams({ next: "" }, { replace: true })}>Next week</button>
         </div>
-        <div className="legend">
-          <span><i className="key key-locked" />Locked</span>
-          <span><i className="key key-planned" />Planned</span>
-        </div>
-        <button className="text-btn" onClick={() => setSheet("limits")}>Wear limits</button>
         <label className="check">
           <input type="checkbox" checked={state.weekend} onChange={(e) => dispatch({ type: "weekend", on: e.target.checked })} />
           Include weekend
         </label>
+        <button className="text-btn desktop-only" onClick={() => setSheet("limits")}>Wear limits</button>
       </div>
 
       <ol className="days">
@@ -113,6 +109,7 @@ export default function Week() {
       </ol>
 
       <button className="btn btn-outline btn-lg mobile-only" onClick={shuffle}><ShuffleIcon /> Shuffle looks</button>
+      <button className="text-btn mobile-only" onClick={() => setSheet("limits")}>Wear limits</button>
 
       {sheet === "routine" && (
         <RoutineSheet
