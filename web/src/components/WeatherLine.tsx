@@ -2,7 +2,7 @@ import { useState, type FormEvent } from "react";
 import { deg, type Units } from "../lib/units";
 import { useStore } from "../store/store";
 import { forecastAge, useForecast } from "../weather/ForecastProvider";
-import { describe, findPlaces, skyOf, type DayWeather, type Place } from "../weather/openMeteo";
+import { describe, findPlaces, iconOf, type DayWeather, type Place } from "../weather/openMeteo";
 import { PinIcon, SkyIcon } from "./Icons";
 
 export function useUnits(): Units {
@@ -31,7 +31,8 @@ function weatherText(w: DayWeather, units: Units, short = false) {
 
 export function DayWeatherText({ w }: { w: DayWeather | undefined }) {
   const units = useUnits();
-  return <>{w ? weatherText(w, units, true) : "No forecast yet"}</>;
+  if (!w) return <>No forecast yet</>;
+  return <><SkyIcon sky={iconOf(w)} size={22} /><span>{weatherText(w, units, true)}</span></>;
 }
 
 /** Today's header line, plus where the forecast is for and how fresh it is. */
@@ -41,7 +42,7 @@ export function WeatherLine({ w }: { w: DayWeather | undefined }) {
   return (
     <div className="weather">
       <div className="weather-main">
-        {w ? <SkyIcon sky={skyOf(w.code)} /> : null}
+        {w ? <SkyIcon sky={iconOf(w)} /> : null}
         <span>
           {w
             ? weatherText(w, units)
