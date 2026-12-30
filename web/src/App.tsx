@@ -5,6 +5,7 @@ import { Nav } from "./components/Nav";
 import { BuildProvider } from "./data/BuildProvider";
 import { WardrobeProvider } from "./data/WardrobeProvider";
 import Lookbook from "./pages/Lookbook";
+import LookEditor from "./pages/LookEditor";
 import OutfitDetail from "./pages/OutfitDetail";
 import Day from "./pages/Day";
 import Wardrobe from "./pages/Wardrobe";
@@ -39,6 +40,8 @@ export default function App() {
                     <Route path="/week" element={<Week />} />
                     <Route path="/lookbook" element={<Lookbook />} />
                     <Route path="/outfit/:id" element={<OutfitDetail />} />
+                    <Route path="/outfit/:id/edit" element={<LookEditor />} />
+                    <Route path="/look/new" element={<LookEditor />} />
                     <Route path="/wardrobe" element={<Wardrobe />} />
                     <Route path="/settings" element={<Settings />} />
                     <Route path="*" element={<Navigate to="/week" replace />} />

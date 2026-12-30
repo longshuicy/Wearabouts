@@ -275,8 +275,27 @@ button.garment-row { width: 100%; border-width: 1px 0 0; border-style: solid; bo
 .day-pick { min-height: 52px; border: 1px solid var(--border); border-radius: 4px; background: var(--surface); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; padding: 0; }
 .day-num { font-size: 15px; font-weight: 600; }
 
+.look-piece { display: flex; align-items: center; gap: 10px; border-top: 1px solid var(--hairline); }
+.look-piece > button.garment-row { border-top: none; flex: 1; min-width: 0; }
+.look-piece .pill, a.pill { text-decoration: none; }
+.pill-round { width: 44px; padding: 0; justify-content: center; font-size: 18px; flex-shrink: 0; }
+.add-pieces { padding-top: 12px; border-top: 1px solid var(--hairline); }
+.preview-empty { height: 100%; display: flex; align-items: center; justify-content: center; padding: 24px; text-align: center; color: #6f675c; }
+.plain-list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; }
+.notice.stack-4 { flex-direction: column; gap: 4px; }
+.picker-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.picker-grid .garment-tile { justify-content: flex-start; }
+.picker-grid .garment-tile-art { height: 112px; width: 100%; }
+
 /* ---------- Wardrobe ---------- */
-.wardrobe { gap: 36px; }
+.wardrobe { gap: 20px; }
+.page-tabs { display: flex; gap: 24px; border-bottom: 1px solid var(--border); }
+.page-tabs button { min-height: 44px; padding: 0; border: none; border-bottom: 2px solid transparent; margin-bottom: -1px; background: none; color: var(--muted); font-size: 15px; font-weight: 600; }
+.page-tabs button[aria-selected="true"] { color: var(--text); border-bottom-color: var(--text); }
+.collection-bar { display: flex; align-items: center; gap: 12px 24px; flex-wrap: wrap; }
+.collection-bar .grow { flex: 1 1 200px; }
+.color-bar.is-slim { height: 14px; }
+.pill-check { border-color: var(--accent-fill); font-weight: 600; }
 .garment-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 10px; }
 .garment-tile { display: flex; flex-direction: column; gap: 6px; }
 .garment-tile-art { position: relative; height: 112px; background: var(--canvas); border: 1px solid var(--hairline); border-radius: 2px; padding: 10px; }

@@ -37,7 +37,7 @@ Looks are built only when you ask, or after an upload if one-stop upload is on.
 |---|---|---|
 | Build new looks | New and corrected pieces | Kept if still valid |
 | Build from everything | Every piece | Kept if still valid |
-| Start over | Every piece | Replaced, except favourites and planned days. Unchanged if the build fails |
+| Start over | Every piece | Replaced, except favourites, planned days and looks made by hand. Unchanged if the build fails |
 
 A build can be paused or stopped. Looks change only when it finishes, and finished AI answers are reused.
 
@@ -52,6 +52,15 @@ The rules depend on the labels, so a label that contradicts a piece's name (a "s
 Each step of a build is one AI request around up to 8 pieces, and the last step is the analysis. While it runs, pieces can't be edited or deleted (the API answers 409); pausing or stopping unlocks them. Week and Lookbook stay usable.
 
 Correcting a piece re-checks its looks. Deleting one swaps in a recorded substitute, or removes the look.
+
+### Looks made by hand
+
+You can build a look yourself, or swap, add and remove pieces in one (`LookEditor.tsx`). It is saved with `handmade: true`. Changing an AI look saves your own version and leaves the original, unless you tick "Replace the original look" (then your version takes over its days and favourite mark; not possible during a build); from a day's page, your version goes on that day.
+
+- The rules above only warn (`pipeline/handmade.py`, `POST /api/outfits/check`). The picker lists good matches first, then everything else with what is odd about it.
+- Builds, Start over and label corrections never change, hide or drop these looks, and you can save or delete them while a build runs. If you delete a piece, the look stays without it, unless it was the only piece.
+- Temperature, style and other tags are worked out from the pieces' labels each time. You set the name, occasions and note.
+- The week can suggest a handmade look like any other, but not while something is missing (such as shoes) or without an occasion.
 
 The analysis combines statistics with text from the model. Each purchase idea is tested by building looks with it, and dropped if it adds fewer than three.
 
@@ -71,7 +80,7 @@ There is no laundry tracking. Each piece belongs to a wear group (tops, jeans, s
 | | Follows the limit |
 |---|---|
 | Weekly plan, Swap, Shuffle, "Something else" | Always |
-| "Wear today", "Add to a day" | Asks first if a piece would go over; the week then shows a warning |
+| "Wear today", "Add to a day", changing a look by hand for a planned day | Asks first if a piece would go over; the week then shows a warning |
 
 - Counting starts again each Monday, whatever day you do the laundry.
 - It counts planned looks, not what was really worn.

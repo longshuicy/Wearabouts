@@ -88,6 +88,14 @@ export interface Outfit {
   note: string;
   /** has leggings: never borrowed for a related occasion */
   workout_only?: boolean;
+  /** made or changed by the user; never dropped by a build */
+  handmade?: boolean;
+  /** handmade: the look it was edited from, which may be gone */
+  based_on?: string | null;
+  /** handmade: what is missing or doesn't go together */
+  problems?: string[];
+  /** handmade: false when something is missing, so it is never planned by itself */
+  complete?: boolean;
 }
 
 export interface Analysis {

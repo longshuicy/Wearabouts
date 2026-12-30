@@ -85,7 +85,7 @@ export function wearConflicts(
 ): WearConflict[] {
   const worn = new Map([[date, outfit.garments]]);
   for (const d of nextDays(mondayOf(date), 7)) {
-    const other = d === date ? undefined : outfits.get(chosen[d]);
+    const other = d === date ? undefined : chosen[d] === outfit.id ? outfit : outfits.get(chosen[d]); // it may be being changed
     if (other) worn.set(d, other.garments);
   }
   return overLimit(worn, garments, config).filter((c) => c.dates.includes(date));
@@ -183,6 +183,7 @@ function fit(o: Outfit, date: string, occasion: string, input: PlanInput, events
 function rankFor(date: string, occasion: string, input: PlanInput, events: Events): { outfit: Outfit; fit: Fit }[] {
   const rules = new WearRules(input);
   return input.outfits
+    .filter((o) => o.complete !== false) // a handmade look with something missing is only worn by choice
     .filter((o) => o.garments.every((gid) => {
       const g = input.garments.get(gid);
       return !g || !rules.atLimit(g, events);
@@ -200,9 +201,9 @@ export function occasionLabel(config: AppConfig, occasion: string) {
 
 function emptyReason(date: string, occasion: string, input: PlanInput, rules: WearRules, events: Events): string {
   const w = input.weather(date);
-  if (!input.outfits.some((o) => occasionFit(o, occasion, input.config) < 2))
+  if (!input.outfits.some((o) => o.complete !== false && occasionFit(o, occasion, input.config) < 2))
     return `Nothing in the lookbook suits ${occasionLabel(input.config, occasion)} yet.`;
-  const suitable = input.outfits.filter((o) => occasionFit(o, occasion, input.config) < 2 && tempFit(o, w)[0] < 2);
+  const suitable = input.outfits.filter((o) => o.complete !== false && occasionFit(o, occasion, input.config) < 2 && tempFit(o, w)[0] < 2);
   if (suitable.length === 0) return `No look for ${occasionLabel(input.config, occasion)} suits this weather.`;
 
   // Everything suitable is blocked by weekly limits: name the piece that's used up.
@@ -277,7 +278,7 @@ export function plan(input: PlanInput): Plan {
       occasion,
       weather: input.weather(d),
       outfit,
-      status: input.locks[d] ? "locked" : input.picks[d] ? "picked" : outfit ? "planned" : "empty",
+      status: fixedFor(d) && input.locks[d] ? "locked" : fixedFor(d) && input.picks[d] ? "picked" : outfit ? "planned" : "empty",
       compromise: f?.compromise ?? null,
       past: d < input.today,
       reason: outfit ? null : d < input.today ? "This day has passed." : emptyReason(d, occasion, input, rules, others),

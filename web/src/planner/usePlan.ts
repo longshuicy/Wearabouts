@@ -11,6 +11,12 @@ import { plan, wearConflicts, type Plan, type WearConflict } from "./planner";
 // without the user doing anything, so saving it with the plan would clash with their real changes.
 const SHOWN_KEY = "wearabouts:shown";
 
+/** A look was replaced: days gone by that had it show the new one. */
+export function replaceShown(outfit: string, by: string) {
+  const shown = readJson<Record<string, string>>(SHOWN_KEY) ?? {};
+  writeJson(SHOWN_KEY, Object.fromEntries(Object.entries(shown).map(([d, o]) => [d, o === outfit ? by : o])));
+}
+
 /** Monday of the current week; the next one when only a weekend that isn't planned is left. */
 export function useThisMonday(): string {
   const { state } = useStore();

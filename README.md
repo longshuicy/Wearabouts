@@ -8,7 +8,7 @@ It runs on your own computer, for one user. Photos are cut out locally; AI steps
 ## Features
 
 - **Wardrobe**: one photo per piece. The background is removed and AI fills in the labels; your corrections always win.
-- **Looks**: AI composes outfits, and fixed rules check them (complete, right for the temperature, no odd pairings).
+- **Looks**: AI composes outfits, and fixed rules check them (complete, right for the temperature, no odd pairings). Swap, add or remove pieces, or build a look yourself.
 - **Week and Day**: a plan for this week and the next from your routine and the forecast. Lock, swap or shuffle. A [wear limit](docs/architecture.md#wear-limit) keeps pieces from repeating too often.
 - **Lookbook**: filter looks by occasion, temperature, weather, style and more.
 - **Audit**: what you use most, what you rarely wear, gaps, and what would be worth adding.

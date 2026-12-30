@@ -7,6 +7,7 @@ from typing import Any
 from sqlmodel import Session, select
 
 from pipeline.common import DATA_VERSION, load_facets, load_occasions, load_preferences, load_wear_rules, temperature_bands
+from pipeline.handmade import clashes, derive, missing
 from pipeline.pairing import for_workouts, label_check, pairing_problems, swap_works, workout_only
 from pipeline.validate_outfits import bands_for_range
 from pipeline.warmth import comfortable_range
@@ -75,6 +76,8 @@ def wearable(o: dict[str, Any], garments: dict[str, dict]) -> dict[str, Any] | N
     """The look as shown, or None for a pairing that never works. Looks made before these rules
     are only hidden here; the next build drops them."""
     pieces = [garments[g] for g in o.get("garments", []) if g in garments]
+    if o.get("handmade"):
+        return handmade_out(o, pieces)
     if pairing_problems(pieces):
         return None
     subs = [{**s, "with": [a for a in s.get("with") or []
@@ -88,6 +91,15 @@ def wearable(o: dict[str, Any], garments: dict[str, dict]) -> dict[str, Any] | N
         return o
     facets = for_workouts(o.get("facets") or {})
     return {**o, "facets": facets, "workout_only": True} if facets else None
+
+
+def handmade_out(o: dict[str, Any], pieces: list[dict]) -> dict[str, Any]:
+    """A look the user made: always shown. Its tags follow the pieces as they are labelled now, and
+    what is odd about it is only said. `complete`: can be worn as it is, so it may be planned."""
+    occasions = (o.get("facets") or {}).get("occasion") or []
+    lacking = missing(pieces)
+    return {**o, **derive(pieces, occasions), "problems": [*lacking, *clashes(pieces, occasions)],
+            "complete": not lacking, "workout_only": workout_only(pieces)}
 
 
 def get_analysis(session: Session) -> dict[str, Any] | None:

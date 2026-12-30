@@ -367,7 +367,7 @@ function arrange(items: Garment[], shapeOf: (g: Garment) => Shape, roll: () => n
   }
 
   // Shoes and accessories take the room that is left, on the side away from the bottom.
-  const small = items.filter((g) => g.category === "shoes" || g.category === "accessory")
+  const small = items.filter((g) => g.category === "shoes" || g.category === "accessory" || (g.category === "bottom" && g !== bottom))
     .sort((a, b) => Number(b.category === "shoes") - Number(a.category === "shoes"));
   small.forEach((g, i) => {
     const b = box(g, 40 + i, side * (g.category === "shoes" ? tilt(-16, -6) : tilt(6, 16)));
@@ -382,7 +382,7 @@ function arrange(items: Garment[], shapeOf: (g: Garment) => Shape, roll: () => n
 }
 
 export function FlatLay({ garments, small = false, label }: { garments: Garment[]; small?: boolean; label: string }) {
-  const items = garments.slice(0, 6);
+  const items = garments.slice(0, 10);
   // Measured on the small pictures, which load fast; both sizes have the same proportions.
   const srcs = items.map((g) => garmentImage(g, true)).filter((s): s is string => !!s);
   const [frame, near] = useNear();

@@ -8,7 +8,7 @@ export function BuildBanner({ page }: { page: "week" | "lookbook" }) {
   if (job?.kind !== "looks" || !(locked || held)) return null;
   const at = step ? `, step ${step.now} of ${step.of}` : "";
   const after = job.replace
-    ? "When it finishes, your looks are replaced, except favourites and the ones on days you locked or picked."
+    ? "When it finishes, your looks are replaced, except favourites, the ones you made and the ones on days you locked or picked."
     : "New looks are added when it finishes.";
   return (
     <section className="looks-panel build-banner row-between" role="status">

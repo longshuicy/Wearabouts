@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { FlatLay, Swatches } from "../components/FlatLay";
 import { BuildBanner } from "../components/BuildBanner";
@@ -7,24 +7,21 @@ import { Sheet } from "../components/Sheet";
 import { useUnits } from "../components/WeatherLine";
 import { useWardrobe, type Wardrobe } from "../data/WardrobeProvider";
 import type { Outfit } from "../data/types";
-import { capitalize, todayKey } from "../lib/dates";
+import { capitalize } from "../lib/dates";
 import { deg } from "../lib/units";
 import { occasionLabel } from "../planner/planner";
-import { useForecast } from "../weather/ForecastProvider";
 
-const FACETS = ["occasion", "temperature", "weather", "palette", "style", "comfort", "effort", "garment"] as const;
+const FACETS = ["occasion", "temperature", "weather", "palette", "style", "comfort", "effort", "made", "garment"] as const;
 type Facet = (typeof FACETS)[number];
 type Sel = string[]; // "facet:value"
 
 const keyOf = (f: Facet, v: string) => `${f}:${v}`;
-let autoApplied = false;
 const split = (k: string) => k.split(/:(.*)/s).slice(0, 2) as [Facet, string];
 
 // Find Your Look — faceted outfit catalog. OR within a facet, AND across facets.
 export default function Lookbook() {
   const { data } = useWardrobe();
   const units = useUnits();
-  const { day } = useForecast();
   const [params, setParams] = useSearchParams();
   const [sheet, setSheet] = useState(false);
 
@@ -36,24 +33,13 @@ export default function Lookbook() {
     setParams(p, { replace: true });
   };
 
-  // Apply today's temperature automatically, once per visit to the app, until the user changes filters.
-  const todayBands = day(todayKey())?.bands;
-  useEffect(() => {
-    if (autoApplied || !todayBands?.length) return;
-    autoApplied = true;
-    if (params.getAll("f").length === 0) {
-      const p = new URLSearchParams();
-      todayBands.forEach((b) => p.append("f", keyOf("temperature", b)));
-      setParams(p, { replace: true });
-    }
-  }, [todayBands, params, setParams]);
-
   const values = useMemo(() => (data ? facetValues(data) : null), [data]);
   if (!data?.config || !values) return <p className="page loading">Opening the lookbook…</p>;
   const config = data.config;
 
   const label = (f: Facet, v: string) => {
     if (f === "occasion") return occasionLabel(config, v);
+    if (f === "made") return "Made by you";
     if (f === "garment") return data.garmentById.get(v)?.name ?? v;
     if (f === "temperature") {
       const [lo, hi] = config.temperature_bands_c[v] ?? [];
@@ -71,13 +57,9 @@ export default function Lookbook() {
   const results = data.outfits.filter((o) => matches(o, sel));
 
   const toggle = (k: string) => {
-    autoApplied = true;
     setSel(sel.includes(k) ? sel.filter((x) => x !== k) : [...sel, k]);
   };
-  const clearAll = () => {
-    autoApplied = true;
-    setSel([]);
-  };
+  const clearAll = () => setSel([]);
 
   const groups = FACETS.map((f) => {
     const without = sel.filter((k) => !k.startsWith(f + ":"));
@@ -123,7 +105,10 @@ export default function Lookbook() {
     <div className="page lookbook">
       <header className="stack-6">
         <span className="eyebrow">Lookbook</span>
-        <h1 className="serif page-title">Find Your Look</h1>
+        <div className="row-between wrap">
+          <h1 className="serif page-title">Find Your Look</h1>
+          <Link className="pill pill-dark" to="/look/new">+ Build a look</Link>
+        </div>
       </header>
 
       <BuildBanner page="lookbook" />
@@ -160,11 +145,11 @@ export default function Lookbook() {
           {results.length > 0 ? (
             <div className="look-grid">
               {results.map((o) => (
-                <LookCard key={o.id} o={o} data={data} tags={[occasionLabel(config, o.facets.occasion?.[0] ?? ""), tempSpan(o)]} />
+                <LookCard key={o.id} o={o} data={data} tags={[o.handmade ? "Made by you" : "", occasionLabel(config, o.facets.occasion?.[0] ?? ""), tempSpan(o)]} />
               ))}
             </div>
           ) : (
-            <p className="empty-box">{why || "No looks yet. Run the pipeline to generate some."}</p>
+            <p className="empty-box">{why || "No looks yet. Build one yourself here, or let the AI build some from the Wardrobe page."}</p>
           )}
         </div>
       </div>
@@ -204,7 +189,7 @@ function LookCard({ o, data, tags }: { o: Outfit; data: Wardrobe; tags: string[]
 }
 
 function facetValues(data: Wardrobe) {
-  const of = (o: Outfit, f: Facet): string[] => (f === "garment" ? o.garments : (o.facets[f] ?? []));
+  const of = (o: Outfit, f: Facet): string[] => (f === "garment" ? o.garments : f === "made" ? (o.handmade ? ["you"] : []) : (o.facets[f] ?? []));
   const cfg = data.config!;
   const vocab: Record<Facet, string[]> = {
     occasion: cfg.occasions.map((x) => x.id),
@@ -214,6 +199,7 @@ function facetValues(data: Wardrobe) {
     style: cfg.facets.style ?? [],
     comfort: cfg.facets.comfort ?? [],
     effort: cfg.facets.effort ?? [],
+    made: ["you"],
     garment: data.garments.map((g) => g.id),
   };
   return { all: vocab, of };

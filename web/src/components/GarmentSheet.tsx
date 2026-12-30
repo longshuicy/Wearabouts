@@ -438,7 +438,7 @@ export function GarmentSheet({ garment, config, onClose }: { garment: Garment; c
           </p>
           {usedIn > 0 && (
             <p className="small muted">
-              It's in {usedIn} {usedIn === 1 ? "look" : "looks"}. Looks with a recorded substitute that still works keep going with that; the others are removed.
+              It's in {usedIn} {usedIn === 1 ? "look" : "looks"}. Looks with a recorded substitute that still works keep going with that; the others are removed. Looks you made yourself stay, without this piece.
             </p>
           )}
         </ConfirmDialog>

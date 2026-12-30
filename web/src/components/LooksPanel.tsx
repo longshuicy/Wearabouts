@@ -53,7 +53,7 @@ export function LooksPanel() {
       { task: "looks", text: `Build up to ${maxNewLooks(pieces)} looks from all ${pieces} pieces (${Math.ceil(pieces / 8)} requests), then update your wardrobe analysis` },
       () => api.refreshLooks("replace"),
       `${plural(now.replaceable, "look")} will be replaced once the new ones are ready. ${
-        kept ? `${plural(kept, "favourite or planned look")} ${kept === 1 ? "stays" : "stay"}. ` : ""
+        kept ? `${plural(kept, "favourite, planned or handmade look")} ${kept === 1 ? "stays" : "stay"}. ` : ""
       }This can't be undone, but if the build fails, your looks stay as they are.`,
     );
   }
@@ -88,7 +88,7 @@ export function LooksPanel() {
                 ? "New looks will be built by themselves once your photos are done."
               : todo
                 ? `Ready to build looks from ${pieces}. Your current looks stay unless they no longer work.`
-                : `No new pieces. Add clothes or shoes, or build from everything again, for example after changing your stylist in Settings.${p.analysis_stale ? " Your wardrobe analysis is out of date." : ""}`}
+                : `Every piece has been used to build looks.${p.analysis_stale ? " Your wardrobe analysis is out of date." : ""}`}
           </span>
         </div>
         <div className="chips">

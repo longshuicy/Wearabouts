@@ -1,6 +1,6 @@
 // Backend API. Paths are relative to the page, so it works behind Vite's proxy in dev and when
 // the backend serves the built app itself.
-import type { Garment, ImageSettings, Look } from "../data/types";
+import type { Garment, ImageSettings, Look, Outfit } from "../data/types";
 
 export function apiUrl(path: string): string {
   return `${import.meta.env.BASE_URL}api/${path.replace(/^\//, "")}`;
@@ -83,6 +83,19 @@ export const api = {
   models(name: string, task?: string) {
     return send<{ models: string[] }>(`providers/${name}/models${task ? `?task=${task}` : ""}`, { method: "GET" });
   },
+  /** what is odd about these pieces and which others go with them; saves nothing */
+  checkLook(body: { garments: string[]; occasions: string[]; replace: string | null }) {
+    return send<LookCheck>("outfits/check", json("POST", body));
+  },
+  createLook(body: HandmadeLook) {
+    return send<Outfit>("outfits", json("POST", body));
+  },
+  changeLook(id: string, body: HandmadeLook) {
+    return send<Outfit>(`outfits/${encodeURIComponent(id)}`, json("PUT", body));
+  },
+  removeLook(id: string) {
+    return send<{ deleted: string }>(`outfits/${encodeURIComponent(id)}`, { method: "DELETE" });
+  },
   looksPending() {
     return send<LooksPending>("looks/pending", { method: "GET" });
   },
@@ -104,6 +117,26 @@ export const api = {
     return send<Backfill>(`enhancement/backfill?dry_run=${dryRun}`, { method: "POST" });
   },
 };
+
+export interface HandmadeLook {
+  name: string;
+  garments: string[];
+  occasions: string[];
+  note: string;
+  based_on: string | null;
+  /** delete the look it was edited from */
+  replace_original?: boolean;
+}
+
+export interface LookCheck {
+  problems: string[];
+  complete: boolean;
+  temp_c: [number, number] | null;
+  /** occasions the pieces suggest */
+  occasions: string[];
+  /** every other piece, best first, with what would be odd about it */
+  matches: { id: string; problems: string[] }[];
+}
 
 type Step = { id: string; kind: "process" | "label" | "enhance" };
 /** how far the current batch is, in pieces */

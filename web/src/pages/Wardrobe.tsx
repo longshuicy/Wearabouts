@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type DragEvent, type ReactNode } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { Working, workingLabel } from "../components/Working";
 import { useAiConfirm } from "../components/AiConfirm";
 import { EnhanceStopped } from "../components/EnhanceStopped";
@@ -8,26 +8,29 @@ import { GarmentSheet } from "../components/GarmentSheet";
 import { AiMark } from "../components/Icons";
 import { PauseButton } from "../components/PauseButton";
 import { LooksPanel } from "../components/LooksPanel";
+import { CATEGORIES } from "../data/categories";
 import { useWardrobe } from "../data/WardrobeProvider";
 import type { Category, Garment } from "../data/types";
 import { api } from "../lib/api";
+import { colorMix, colorOrder } from "../lib/colors";
 import { capitalize } from "../lib/dates";
+import { readJson, writeJson } from "../lib/storage";
 import { occasionLabel } from "../planner/planner";
 
-const CATS: { id: Category | "all"; label: string }[] = [
-  { id: "all", label: "All" },
-  { id: "top", label: "Tops" },
-  { id: "bottom", label: "Bottoms" },
-  { id: "dress", label: "Dresses" },
-  { id: "outerwear", label: "Outerwear" },
-  { id: "shoes", label: "Shoes" },
-  { id: "accessory", label: "Accessories" },
-];
+const SORTS = { newest: "Newest", name: "Name", color: "Color", used: "Most used" } as const;
+type Sort = keyof typeof SORTS;
+const SORT_KEY = "wearabouts:wardrobe-sort";
 
-// The Wardrobe Audit — collection plus editorial analysis, in the spec's order.
+// Two tabs: the pieces (Collection), and what the AI makes of them (Analysis, ?tab=analysis).
 export default function Wardrobe() {
   const { data, error, reload } = useWardrobe();
   const [cat, setCat] = useState<Category | "all" | "check">("all");
+  const [params, setParams] = useSearchParams();
+  const tab = params.get("tab") === "analysis" ? "analysis" : "collection";
+  const [sort, setSort] = useState<Sort>(() => {
+    const saved = readJson<string>(SORT_KEY);
+    return saved && saved in SORTS ? (saved as Sort) : "newest";
+  });
   const [allLinks, setAllLinks] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
   const [uploading, setUploading] = useState<{ now: number; of: number } | null>(null);
@@ -89,46 +92,44 @@ export default function Wardrobe() {
   const { garments, outfits, analysis, config, garmentById } = data;
   const name = (id: string) => garmentById.get(id)?.name ?? id;
   const looksWith = (id: string) => outfits.filter((o) => o.garments.includes(id));
-  const cats = CATS.filter((c) => c.id === "all" || garments.some((g) => g.category === c.id));
+  const cats = [
+    { id: "all" as const, many: "All", count: garments.length },
+    ...CATEGORIES.map((c) => ({ ...c, count: garments.filter((g) => g.category === c.id).length })).filter((c) => c.count > 0),
+  ];
   const needsCheck = garments.filter((g) => (g.status === "ready" && g.reviewed === false) || g.label_check);
   const shownCat = cat === "check" && !needsCheck.length ? "all" : cat; // the last one was just checked
-  const items = shownCat === "all" ? garments : shownCat === "check" ? needsCheck : garments.filter((g) => g.category === shownCat);
+  const inCat = shownCat === "all" ? garments : shownCat === "check" ? needsCheck : garments.filter((g) => g.category === shownCat);
+  const uses = new Map<string, number>();
+  for (const o of outfits) for (const id of o.garments) uses.set(id, (uses.get(id) ?? 0) + 1);
+  const used = (g: Garment) => uses.get(g.id) ?? 0;
+  const newest = [...inCat].reverse(); // the backend sends them in the order they were added
+  const items =
+    sort === "name" ? newest.sort((a, b) => a.name.localeCompare(b.name))
+    : sort === "color" ? newest.sort((a, b) => colorOrder(a) - colorOrder(b))
+    : sort === "used" ? newest.sort((a, b) => used(b) - used(a))
+    : newest;
+  const colors = colorMix(inCat);
   const links = analysis?.missing_links ?? [];
-  const toCheck = garments.filter((g) => g.status === "ready" && g.reviewed === false).length;
-  const odd = garments.filter((g) => g.label_check).length;
   const working = garments.filter((g) => g.status === "processing" || g.status === "labelling").length;
   const open = openId ? garmentById.get(openId) ?? null : null;
   const valueLabel = (facet: string, v: string) => (facet === "occasion" && config ? occasionLabel(config, v) : capitalize(v.replace(/-/g, " ")));
 
   return (
-    <div className="page wardrobe">
+    <div
+      className={`page wardrobe drop-target ${dragging ? "is-dragging" : ""}`}
+      onDragOver={(e) => {
+        e.preventDefault();
+        setDragging(true);
+      }}
+      onDragLeave={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node)) setDragging(false);
+      }}
+      onDrop={onDrop}
+    >
       <header className="stack-6">
-        <span className="eyebrow">Wardrobe</span>
-        <h1 className="serif page-title">The Wardrobe Audit</h1>
-        <p className="muted small">
-          {garments.length} {garments.length === 1 ? "piece" : "pieces"}, {outfits.length} {outfits.length === 1 ? "look" : "looks"} between them.
-          {toCheck > 0 && ` ${toCheck} new ${toCheck === 1 ? "piece" : "pieces"} to check.`}
-          {odd > 0 && ` ${odd} ${odd === 1 ? "has a label that doesn't" : "have a label that doesn't"} fit the name.`}
-          {working > 0 && ` Working on ${working}…`}
-        </p>
-      </header>
-
-      <LooksPanel />
-
-      <section
-        className={`stack-12 audit-wide drop-target ${dragging ? "is-dragging" : ""}`}
-        onDragOver={(e) => {
-          e.preventDefault();
-          setDragging(true);
-        }}
-        onDragLeave={(e) => {
-          if (!e.currentTarget.contains(e.relatedTarget as Node)) setDragging(false);
-        }}
-        onDrop={onDrop}
-      >
-        <div className="row-between">
-          <h2 className="serif section-title">The Collection</h2>
-          <button className="pill pill-dark" onClick={() => fileInput.current?.click()} disabled={!!uploading}>
+        <div className="row-between wrap">
+          <h1 className="serif page-title">Wardrobe</h1>
+          <button className="pill pill-dark" onClick={() => fileInput.current?.click()} disabled={!!uploading} title="One piece per photo. You can also drop photos on this page.">
             {uploading ? `Adding ${uploading.now} of ${uploading.of}…` : "+ Add pieces"}
           </button>
           <input
@@ -143,28 +144,66 @@ export default function Wardrobe() {
             }}
           />
         </div>
-        <p className="small muted">Drop any number of photos here, one piece per photo. The background is removed, and the AI turns clothes upright and fills in the labels; you can correct anything after.</p>
-        <PauseButton />
-        <EnhanceStopped link />
-        {uploadError && <p className="notice" role="alert">{uploadError}</p>}
+        <p className="muted small">
+          {garments.length} {garments.length === 1 ? "piece" : "pieces"} · {outfits.length} {outfits.length === 1 ? "look" : "looks"}
+          {working > 0 && ` · working on ${working}…`}
+        </p>
+      </header>
+
+      <PauseButton />
+      <EnhanceStopped link />
+      {uploadError && <p className="notice" role="alert">{uploadError}</p>}
+      <LooksPanel />
+
+      <div className="page-tabs" role="tablist" aria-label="Wardrobe">
+        {(["collection", "analysis"] as const).map((t) => (
+          <button key={t} role="tab" id={`tab-${t}`} aria-selected={tab === t} aria-controls="wardrobe-panel" onClick={() => setParams(t === "analysis" ? { tab: t } : {}, { replace: true })}>
+            {capitalize(t)}
+          </button>
+        ))}
+      </div>
+
+      {tab === "collection" && <section id="wardrobe-panel" role="tabpanel" aria-labelledby="tab-collection" className="stack-16">
         <div className="pill-scroll" role="group" aria-label="Category">
-          {cats.map((c) => (
-            <button key={c.id} className={`pill ${shownCat === c.id ? "is-on" : ""}`} aria-pressed={shownCat === c.id} onClick={() => setCat(c.id)}>
-              {c.label}
-            </button>
-          ))}
           {needsCheck.length > 0 && (
-            <button className={`pill ${shownCat === "check" ? "is-on" : ""}`} aria-pressed={shownCat === "check"} onClick={() => setCat("check")}>
-              Needs a check ({needsCheck.length})
+            <button className={`pill pill-check ${shownCat === "check" ? "is-on" : ""}`} aria-pressed={shownCat === "check"} onClick={() => setCat("check")}>
+              Needs a check <span className="count">({needsCheck.length})</span>
             </button>
           )}
+          {cats.map((c) => (
+            <button key={c.id} className={`pill ${shownCat === c.id ? "is-on" : ""}`} aria-pressed={shownCat === c.id} onClick={() => setCat(c.id)}>
+              {c.many} <span className="count">({c.count})</span>
+            </button>
+          ))}
         </div>
+        {inCat.length === 0 && <p className="empty-box">No pieces yet. Add photos of your clothes, one piece per photo.</p>}
+        {inCat.length > 0 && <div className="collection-bar">
+          {colors.length > 0 && (
+            <div className="grow stack-4">
+              <div className="color-bar is-slim" role="img" aria-label={`Color mix: ${colors.slice(0, 4).map((c) => `${c.name} ${Math.round(c.share * 100)}%`).join(", ")}`}>
+                {colors.map((c) => (
+                  <span key={c.name} style={{ flex: c.share * 100, background: c.hex }} title={`${c.name} ${Math.round(c.share * 100)}%`} />
+                ))}
+              </div>
+              <span className="muted small">Mostly {colors.slice(0, 3).map((c) => c.name).join(", ")}</span>
+            </div>
+          )}
+          <label className="row gap-8 small">
+            <span className="muted">Sort by</span>
+            <select value={sort} onChange={(e) => {
+              setSort(e.target.value as Sort);
+              writeJson(SORT_KEY, e.target.value);
+            }}>
+              {Object.entries(SORTS).map(([k, text]) => <option key={k} value={k}>{text}</option>)}
+            </select>
+          </label>
+        </div>}
         <div className="garment-grid">
           {items.map((g) => (
             <button key={g.id} className="garment-tile" onClick={() => setOpenId(g.id)} aria-label={`${g.name}: ${workingLabel(g) ?? tileStatus(g) ?? "edit"}${g.enhanced ? ", AI-enhanced picture" : ""}`}>
               <div className="garment-tile-art">
                 <GarmentArt g={g} small />
-                <span className="tile-count" title="Looks this piece appears in">{looksWith(g.id).length}</span>
+                <span className="tile-count" title="Looks this piece appears in">{used(g)}</span>
                 <Working label={workingLabel(g)} />
                 {tileStatus(g) && <span className={`tile-badge is-${tileTone(g)}`}>{tileStatus(g)}</span>}
               </div>
@@ -172,17 +211,17 @@ export default function Wardrobe() {
             </button>
           ))}
         </div>
-      </section>
+      </section>}
       {open && <GarmentSheet garment={open} config={config} onClose={() => setOpenId(null)} />}
 
-      {!analysis ? (
+      {tab === "analysis" && <div id="wardrobe-panel" role="tabpanel" aria-labelledby="tab-analysis">{!analysis ? (
         <p className="empty-box">No wardrobe analysis yet.</p>
       ) : (
         <div className="audit-columns">
           <Section title="Your style">
-            <div className="color-bar" role="img" aria-label={`Colour mix: ${analysis.stats.colors.slice(0, 4).map((c) => c.name).join(", ")}`}>
+            <div className="color-bar" role="img" aria-label={`Color mix: ${analysis.stats.colors.slice(0, 4).map((c) => c.name).join(", ")}`}>
               {analysis.stats.colors.map((c) => (
-                <span key={c.hex + c.name} style={{ flex: c.share, background: c.hex }} title={c.name} />
+                <span key={c.hex + c.name} style={{ flex: c.share * 100, background: c.hex }} title={c.name} />
               ))}
             </div>
             <dl className="dna">
@@ -283,8 +322,7 @@ export default function Wardrobe() {
             ))}
           </Section>
         </div>
-      )}
-
+      )}</div>}
     </div>
   );
 }

@@ -325,7 +325,7 @@ def delete_garment(
 ) -> dict[str, Any]:
     g = get_garment(session, garment_id)
     not_while_building(session)
-    swapped, removed = looks.remove_garment(session, g.id)
+    swapped, removed, trimmed = looks.remove_garment(session, g.id)
     # Anything still pointing at it (e.g. a look with this piece that isn't ready any more).
     leftover = list(session.exec(select(OutfitGarment.outfit_id).where(OutfitGarment.garment_id == g.id)).all())
     if leftover:
@@ -340,7 +340,7 @@ def delete_garment(
     session.delete(g)
     session.commit()
     storage.delete_garment_files(settings, garment_id)
-    return {"deleted": garment_id, "outfits_removed": removed, "outfits_swapped": swapped}
+    return {"deleted": garment_id, "outfits_removed": removed, "outfits_swapped": swapped, "outfits_trimmed": trimmed}
 
 
 # --------------------------------------------------------------------------- jobs
