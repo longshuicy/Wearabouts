@@ -24,6 +24,7 @@ from .common import (
     with_user_rules,
 )
 from .schemas import garment_schema, normalize_garment
+from .types import type_names
 
 log = get_logger("classify")
 
@@ -31,14 +32,15 @@ PROMPT_FILE = "classify_garment.md"
 
 # Field order for output.
 FIELDS = [
-    "id", "name", "category", "subcategory", "wear_group", "colors", "pattern", "texture", "silhouette", "sleeves",
+    "id", "name", "category", "subcategory", "wear_group", "colors", "pattern", "texture", "silhouette", "sleeves", "length",
     "styles", "formality", "warmth", "seasons", "layer", "occasions", "material", "comfort", "care",
 ]
 
 
 def render_prompt(styles: list[str], occasions_cfg: dict) -> str:
     occ_lines = "\n".join(f"- {o['id']}: {o['label']}" for o in occasions_cfg.get("occasions", []))
-    return read_prompt(PROMPT_FILE).replace("{{STYLES}}", ", ".join(styles)).replace("{{OCCASIONS}}", occ_lines)
+    types = "\n".join(f"  - {cat}: {', '.join(names)}" for cat, names in type_names().items() if names)
+    return read_prompt(PROMPT_FILE).replace("{{TYPES}}", types).replace("{{STYLES}}", ", ".join(styles)).replace("{{OCCASIONS}}", occ_lines)
 
 
 def ask_labels(gid: str, img: Path, prompt: str, schema: dict, cache: JsonCache,

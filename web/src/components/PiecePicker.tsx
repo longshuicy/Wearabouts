@@ -4,6 +4,7 @@ import type { Category, Garment } from "../data/types";
 import type { LookCheck } from "../lib/api";
 import { capitalize } from "../lib/dates";
 import { GarmentArt } from "./FlatLay";
+import { TypePills } from "./TypePills";
 import { Sheet } from "./Sheet";
 
 /** Swapping this piece, or adding one of this category. */
@@ -26,11 +27,17 @@ export function PiecePicker({ pick, matches, error, garments, usedUp, onPick, on
   onClose: () => void;
 }) {
   const [category, setCategory] = useState<Category | null>(pick.swap?.category ?? pick.category ?? null);
+  const [type, setType] = useState<string | null>(null);
+  const choose = (c: Category | null) => {
+    setCategory(c);
+    setType(null);
+  };
   const all = (matches ?? []).flatMap((m) => {
     const g = garments.get(m.id);
     return g ? [{ g, why: [...m.problems, usedUp(g)].filter((x): x is string => !!x) }] : [];
   });
-  const shown = all.filter((x) => !category || x.g.category === category);
+  const inCategory = all.filter((x) => !category || x.g.category === category);
+  const shown = inCategory.filter((x) => !type || x.g.type === type);
   const good = shown.filter((x) => !x.why.length);
   const odd = shown.filter((x) => x.why.length);
 
@@ -50,11 +57,12 @@ export function PiecePicker({ pick, matches, error, garments, usedUp, onPick, on
     <Sheet title={pick.swap ? "Swap for" : "Add a piece"} onClose={onClose}>
       {pick.swap && <p className="small muted">Instead of {pick.swap.name}</p>}
       <div className="pill-row" role="group" aria-label="Category">
-        <button className={`pill pill-sm ${category ? "" : "is-on"}`} aria-pressed={!category} onClick={() => setCategory(null)}>All</button>
+        <button className={`pill pill-sm ${category ? "" : "is-on"}`} aria-pressed={!category} onClick={() => choose(null)}>All</button>
         {CATEGORIES.filter((c) => all.some((x) => x.g.category === c.id)).map((c) => (
-          <button key={c.id} className={`pill pill-sm ${category === c.id ? "is-on" : ""}`} aria-pressed={category === c.id} onClick={() => setCategory(c.id)}>{c.many}</button>
+          <button key={c.id} className={`pill pill-sm ${category === c.id ? "is-on" : ""}`} aria-pressed={category === c.id} onClick={() => choose(c.id)}>{c.many}</button>
         ))}
       </div>
+      {category && <TypePills category={category} garments={inCategory.map((x) => x.g)} value={type} onChange={setType} />}
       {!matches ? (
         error ? <p className="notice" role="alert">{error}</p> : <p className="loading small">Finding what goes with it…</p>
       ) : !shown.length ? (

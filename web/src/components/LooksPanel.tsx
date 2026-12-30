@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useAiConfirm, type AiJob } from "./AiConfirm";
 import { useBuild } from "../data/BuildProvider";
+import { isExtra } from "../data/categories";
 import { useWardrobe } from "../data/WardrobeProvider";
 import { api, type LooksPending } from "../lib/api";
 
@@ -60,15 +61,15 @@ export function LooksPanel() {
 
   if (!p) return error ? <p className="notice" role="alert">{error}</p> : null;
 
-  // Looks are built around new or corrected pieces; accessories only join looks built for others.
-  const accessories = new Set(data?.garments.filter((g) => g.category === "accessory").map((g) => g.id));
+  // Looks are built around new or corrected pieces; accessories, bags and jewelry only join looks built for others.
+  const accessories = new Set(data?.garments.filter((g) => isExtra(g)).map((g) => g.id));
   const fresh = p.new.filter((id) => !accessories.has(id)).length;
   const corrected = p.changed.filter((id) => !accessories.has(id)).length;
   const count = fresh + corrected;
   const todo = count > 0;
   const pieces = [fresh && plural(fresh, "new piece"), corrected && plural(corrected, "corrected piece")].filter(Boolean).join(" and ");
   const most = maxNewLooks(count);
-  const all = data?.garments.filter((g) => g.status === "ready" && g.category && g.category !== "accessory").length ?? 0;
+  const all = data?.garments.filter((g) => g.status === "ready" && g.category && !isExtra(g)).length ?? 0;
   const step = at ? ` (step ${at.now} of ${at.of})` : "";
   const last = at && at.now === at.of;
   const working =

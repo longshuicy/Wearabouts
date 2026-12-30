@@ -20,7 +20,7 @@ from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, Upl
 from pydantic import BaseModel
 from sqlmodel import Session, delete, func, select
 
-from pipeline.common import CATEGORIES, LAYERS, SEASONS, SLEEVES, load_facets, load_occasions
+from pipeline.common import CATEGORIES, LAYERS, LENGTHS, SEASONS, SLEEVES, load_facets, load_occasions
 from pipeline.common import load_wear_rules, occasion_ids, slugify
 from pipeline.schemas import normalize_colors
 
@@ -209,6 +209,8 @@ def clean_field(key: str, value: Any) -> Any:
         return value if value in LAYERS else bad(f"one of {', '.join(LAYERS)}")
     if key == "sleeves":
         return value if value in SLEEVES else bad(f"one of {', '.join(SLEEVES)}")
+    if key == "length":
+        return value if value in LENGTHS else bad(f"one of {', '.join(LENGTHS)}")
     if key == "wear_group":
         groups = load_wear_rules().get("wear_groups", {})
         return value if value in groups else bad(f"one of {', '.join(groups)}")

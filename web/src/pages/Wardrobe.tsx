@@ -7,6 +7,7 @@ import { GarmentArt } from "../components/FlatLay";
 import { GarmentSheet } from "../components/GarmentSheet";
 import { AiMark } from "../components/Icons";
 import { PauseButton } from "../components/PauseButton";
+import { TypePills } from "../components/TypePills";
 import { LooksPanel } from "../components/LooksPanel";
 import { CATEGORIES } from "../data/categories";
 import { useWardrobe } from "../data/WardrobeProvider";
@@ -25,6 +26,7 @@ const SORT_KEY = "wearabouts:wardrobe-sort";
 export default function Wardrobe() {
   const { data, error, reload } = useWardrobe();
   const [cat, setCat] = useState<Category | "all" | "check">("all");
+  const [type, setType] = useState<string | null>(null);
   const [params, setParams] = useSearchParams();
   const tab = params.get("tab") === "analysis" ? "analysis" : "collection";
   const [sort, setSort] = useState<Sort>(() => {
@@ -94,11 +96,18 @@ export default function Wardrobe() {
   const looksWith = (id: string) => outfits.filter((o) => o.garments.includes(id));
   const cats = [
     { id: "all" as const, many: "All", count: garments.length },
-    ...CATEGORIES.map((c) => ({ ...c, count: garments.filter((g) => g.category === c.id).length })).filter((c) => c.count > 0),
+    ...CATEGORIES.map((c) => ({ ...c, count: garments.filter((g) => g.category === c.id).length })),
   ];
   const needsCheck = garments.filter((g) => (g.status === "ready" && g.reviewed === false) || g.label_check);
   const shownCat = cat === "check" && !needsCheck.length ? "all" : cat; // the last one was just checked
-  const inCat = shownCat === "all" ? garments : shownCat === "check" ? needsCheck : garments.filter((g) => g.category === shownCat);
+  const ofCat = shownCat === "all" ? garments : shownCat === "check" ? needsCheck : garments.filter((g) => g.category === shownCat);
+  const shownType = ofCat.some((g) => g.type === type) ? type : null; // its last piece may just have been changed
+  const inCat = shownType ? ofCat.filter((g) => g.type === shownType) : ofCat;
+  const shownCategory = CATEGORIES.find((c) => c.id === shownCat);
+  const pick = (c: typeof cat) => {
+    setCat(c);
+    setType(null);
+  };
   const uses = new Map<string, number>();
   for (const o of outfits) for (const id of o.garments) uses.set(id, (uses.get(id) ?? 0) + 1);
   const used = (g: Garment) => uses.get(g.id) ?? 0;
@@ -166,17 +175,22 @@ export default function Wardrobe() {
       {tab === "collection" && <section id="wardrobe-panel" role="tabpanel" aria-labelledby="tab-collection" className="stack-16">
         <div className="pill-scroll" role="group" aria-label="Category">
           {needsCheck.length > 0 && (
-            <button className={`pill pill-check ${shownCat === "check" ? "is-on" : ""}`} aria-pressed={shownCat === "check"} onClick={() => setCat("check")}>
+            <button className={`pill pill-check ${shownCat === "check" ? "is-on" : ""}`} aria-pressed={shownCat === "check"} onClick={() => pick("check")}>
               Needs a check <span className="count">({needsCheck.length})</span>
             </button>
           )}
           {cats.map((c) => (
-            <button key={c.id} className={`pill ${shownCat === c.id ? "is-on" : ""}`} aria-pressed={shownCat === c.id} onClick={() => setCat(c.id)}>
+            <button key={c.id} className={`pill ${shownCat === c.id ? "is-on" : ""}`} aria-pressed={shownCat === c.id} onClick={() => pick(c.id)}>
               {c.many} <span className="count">({c.count})</span>
             </button>
           ))}
         </div>
-        {inCat.length === 0 && <p className="empty-box">No pieces yet. Add photos of your clothes, one piece per photo.</p>}
+        {shownCategory && <TypePills category={shownCategory.id} garments={ofCat} value={shownType} onChange={setType} />}
+        {inCat.length === 0 && (
+          <p className="empty-box">
+            {shownCategory && garments.length ? `No ${shownCategory.many.toLowerCase()} yet. Add photos, one piece per photo.` : "No pieces yet. Add photos of your clothes, one piece per photo."}
+          </p>
+        )}
         {inCat.length > 0 && <div className="collection-bar">
           {colors.length > 0 && (
             <div className="grow stack-4">

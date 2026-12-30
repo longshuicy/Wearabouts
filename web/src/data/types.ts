@@ -1,6 +1,6 @@
 // The shapes the backend returns.
 
-export type Category = "top" | "bottom" | "dress" | "outerwear" | "shoes" | "accessory";
+export type Category = "top" | "bottom" | "dress" | "outerwear" | "shoes" | "accessory" | "jewelry" | "bag" | "umbrella";
 
 export interface GarmentColor {
   name: string;
@@ -13,6 +13,8 @@ export interface Garment {
   name: string;
   category: Category;
   subcategory: string;
+  /** backend: the specific type, from config/types.yaml; null when nothing fits */
+  type?: string | null;
   wear_group: string;
   colors: GarmentColor[];
   pattern: string;
@@ -20,6 +22,8 @@ export interface Garment {
   silhouette: string;
   /** wide: too full to go under a cardigan */
   sleeves?: "sleeveless" | "short" | "long" | "wide" | null;
+  /** of a top; cropped ones don't go with leggings */
+  length?: "cropped" | "regular" | "long" | null;
   styles: string[];
   formality: number;
   warmth: number;
@@ -144,6 +148,8 @@ export interface AppConfig {
     day_hours: [number, number];
   };
   occasions: Occasion[];
+  /** the specific types of each category, in the order to show them */
+  types: Record<string, string[]>;
   wear_groups: Record<string, WearGroup>;
   default_group_by_category: Record<string, string>;
   preferences: {

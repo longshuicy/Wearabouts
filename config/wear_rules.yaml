@@ -20,3 +20,6 @@ default_group_by_category:
   outerwear: outerwear
   shoes: shoes
   accessory: accessories
+  jewelry: accessories
+  bag: accessories
+  umbrella: accessories

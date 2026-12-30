@@ -1,4 +1,5 @@
-import type { Category } from "./types";
+import type { Category, Garment } from "./types";
+import { capitalize } from "../lib/dates";
 
 /** in one look; as in backend/api/looks.py */
 export const MAX_PIECES = 10;
@@ -10,4 +11,16 @@ export const CATEGORIES: { id: Category; one: string; many: string }[] = [
   { id: "outerwear", one: "Outerwear", many: "Outerwear" },
   { id: "shoes", one: "Shoes", many: "Shoes" },
   { id: "accessory", one: "Accessory", many: "Accessories" },
+  { id: "jewelry", one: "Jewelry", many: "Jewelry" },
+  { id: "bag", one: "Bag", many: "Bags" },
+  { id: "umbrella", one: "Umbrella", many: "Umbrellas" },
 ];
+
+/** They finish a look; it is complete without them. As EXTRAS in pipeline/common.py. */
+const EXTRAS: Category[] = ["accessory", "jewelry", "bag", "umbrella"];
+export const isExtra = (g: Garment) => EXTRAS.includes(g.category);
+
+/** "Long-sleeve tee"; "Other" for the rest of a category. */
+export const typeLabel = (type: string) => (type.startsWith("other ") ? "Other" : capitalize(type));
+/** What to call a piece: its type, or the AI's own word when the type says little. */
+export const typeOf = (g: Garment) => capitalize(g.type && !g.type.startsWith("other ") ? g.type : g.subcategory);

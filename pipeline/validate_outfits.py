@@ -5,7 +5,7 @@ normalizes temp_c to [lo, hi] and makes it consistent with temperature tags (der
 one from the other if missing), cleans palette and substitutions, dedupes ids.
 
 Rejects: incomplete looks (needs top + bottom or a dress, plus shoes), two items in an
-exclusive slot (shoes, bottom, dress), no valid occasion, no temperature information,
+exclusive slot (shoes, bottom, dress, bag), no valid occasion, no temperature information,
 pairings that never work (pairing.py) and duplicates (same garment set ignoring accessories).
 """
 
@@ -14,6 +14,7 @@ from __future__ import annotations
 from collections import Counter
 
 from .common import (
+    EXTRAS,
     get_logger,
     slugify,
     temperature_bands,
@@ -25,8 +26,8 @@ from .warmth import comfortable_range
 
 log = get_logger("validate")
 
-EXCLUSIVE_SLOTS = {"shoes": 1, "bottom": 1, "dress": 1}
-IGNORED_FOR_DEDUPE = {"accessory"}
+EXCLUSIVE_SLOTS = {"shoes": 1, "bottom": 1, "dress": 1, "bag": 1, "umbrella": 1}
+IGNORED_FOR_DEDUPE = set(EXTRAS)
 DERIVED_RANGE_LIMITS = (-15.0, 38.0)  # clamp open-ended bands when deriving temp_c from tags
 SCORE_KEYS = ("comfort", "style", "versatility")
 DEFAULT_SCORE = 0.5

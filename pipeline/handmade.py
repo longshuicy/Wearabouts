@@ -9,7 +9,7 @@ from __future__ import annotations
 import colorsys
 from collections import Counter
 
-from .common import temperature_bands
+from .common import EXTRAS, temperature_bands
 from .pairing import is_cardigan, is_leggings, pairing_problems
 from .schemas import normalize_hex
 from .validate_outfits import bands_for_range
@@ -17,7 +17,8 @@ from .warmth import comfortable_range, warmest
 
 UNKNOWN_RANGE = [7, 20]  # no warmth labelled
 _LOWEST = ((2, 15), (3, 10), (4, 7), (5, 5), (6, 3), (8, 0))  # warmth of tops, dress and coat together -> °C
-_ONE = {"bottom": "bottoms", "dress": "dresses", "shoes": "pairs of shoes", "outerwear": "coats or jackets"}
+_ONE = {"bottom": "bottoms", "dress": "dresses", "shoes": "pairs of shoes", "outerwear": "coats or jackets",
+        "bag": "bags", "umbrella": "umbrellas"}
 
 
 def _cats(pieces: list[dict]) -> Counter:
@@ -86,7 +87,7 @@ def derive(pieces: list[dict], occasions: list[str]) -> dict:
     """facets, temp_c, palette and scores for the look, in the shape AI looks have."""
     temp = [int(t) if t == int(t) else t for t in temp_range(pieces)]
     cats = _cats(pieces)
-    clothes = [g for g in pieces if g.get("category") != "accessory"]
+    clothes = [g for g in pieces if g.get("category") not in EXTRAS]
     formality = [g["formality"] for g in clothes if g.get("formality")]
     level = sum(formality) / len(formality) if formality else 2
     styles = [s for s, _ in Counter(s for g in clothes for s in g.get("styles") or []).most_common(2)]
@@ -94,7 +95,7 @@ def derive(pieces: list[dict], occasions: list[str]) -> dict:
     weather = ["dry"]
     if cats["outerwear"]:
         weather.append("windy")
-    if any(g.get("category") == "outerwear" and "rain" in f"{g.get('name')} {g.get('subcategory')}".lower() for g in pieces):
+    if cats["umbrella"] or any(g.get("category") == "outerwear" and "rain" in f"{g.get('name')} {g.get('subcategory')}".lower() for g in pieces):
         weather.append("rainy")
     if cats["outerwear"] or any(is_cardigan(g) for g in pieces):
         weather.append("temperature-swing")
@@ -117,7 +118,7 @@ def derive(pieces: list[dict], occasions: list[str]) -> dict:
 
 def suggest_occasions(pieces: list[dict]) -> list[str]:
     """Occasions every piece is labelled for (up to three), or else the most common ones."""
-    lists = [g.get("occasions") or [] for g in pieces if g.get("occasions") and g.get("category") != "accessory"]
+    lists = [g.get("occasions") or [] for g in pieces if g.get("occasions") and g.get("category") not in EXTRAS]
     if not lists:
         return []
     if any(is_leggings(g) for g in pieces):
@@ -133,7 +134,7 @@ def matches(pieces: list[dict], garments: list[dict], occasions: list[str] | Non
     `instead_of` is the piece being swapped, whose warmth is a guide."""
     have = {g["id"] for g in pieces} | ({instead_of["id"]} if instead_of else set())
     known = Counter(clashes(pieces, occasions))
-    clothes = [g for g in pieces if g.get("category") != "accessory"]
+    clothes = [g for g in pieces if g.get("category") not in EXTRAS]
     formality = [g["formality"] for g in clothes if g.get("formality")]
     styles = {s for g in clothes for s in g.get("styles") or []}
     wanted = set(occasions or suggest_occasions(clothes))

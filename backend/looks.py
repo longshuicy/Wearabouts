@@ -50,7 +50,9 @@ def save_looks_state(session: Session, value: dict[str, Any]) -> None:
 
 
 def signature(g: dict) -> str:
-    return hash_inputs("looks-v1", garment_summary(g))[:16]
+    # Without the length of a top: it only matters next to leggings, and filling it in for many
+    # tops shouldn't ask for a rebuild of all their looks.
+    return hash_inputs("looks-v1", {k: v for k, v in garment_summary(g).items() if k != "length"})[:16]
 
 
 def usable_garments(session: Session) -> list[dict]:

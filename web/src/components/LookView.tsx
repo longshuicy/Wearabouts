@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
-import { CATEGORIES, MAX_PIECES } from "../data/categories";
+import { CATEGORIES, MAX_PIECES, typeOf } from "../data/categories";
 import { useWardrobe } from "../data/WardrobeProvider";
 import type { Outfit } from "../data/types";
 import { capitalize } from "../lib/dates";
@@ -56,7 +56,7 @@ export function LookView({ outfit: o, kicker, heading: Heading = "h1", to, editT
               <div className="garment-thumb"><GarmentArt g={g} small /></div>
               <div className="stack-2">
                 <span className="garment-name">{g.name}</span>
-                <span className="muted small">{capitalize(g.subcategory)}{g.colors[0] ? ` · ${g.colors[0].name}` : ""}</span>
+                <span className="muted small">{typeOf(g)}{g.colors[0] ? ` · ${g.colors[0].name}` : ""}</span>
               </div>
               <span className="garment-edit small" aria-hidden="true">Labels</span>
             </button>

@@ -9,6 +9,7 @@ from sqlmodel import Session, select
 from pipeline.common import DATA_VERSION, load_facets, load_occasions, load_preferences, load_wear_rules, temperature_bands
 from pipeline.handmade import clashes, derive, missing
 from pipeline.pairing import for_workouts, label_check, pairing_problems, swap_works, workout_only
+from pipeline.types import type_names, type_of
 from pipeline.validate_outfits import bands_for_range
 from pipeline.warmth import comfortable_range
 
@@ -19,7 +20,7 @@ from .storage import media_url
 # Shown until the AI (or you) fills a label in, so the web app never sees a missing field.
 LABEL_DEFAULTS: dict[str, Any] = {
     "name": "New piece", "category": None, "subcategory": "", "wear_group": None, "colors": [],
-    "pattern": None, "texture": None, "silhouette": None, "sleeves": None, "styles": [], "formality": None, "warmth": None,
+    "pattern": None, "texture": None, "silhouette": None, "sleeves": None, "length": None, "styles": [], "formality": None, "warmth": None,
     "seasons": [], "layer": None, "occasions": [], "material": None, "comfort": None, "care": None,
 }
 
@@ -35,6 +36,7 @@ def garment_json(g: Garment, enhance_on: bool = False) -> dict[str, Any]:
     image = media_url(g.id, g.enhanced_hash, enhanced=True) if use_enhanced else media_url(g.id, g.image_hash)
     return {
         **merged,
+        "type": type_of({**merged, "user_set": list(g.user_fields)}),
         "label_check": label_check({**merged, "user_set": list(g.user_fields)}),
         "id": g.id,
         "image": image,
@@ -116,6 +118,7 @@ def app_config() -> dict[str, Any]:
         **load_facets(),
         **load_occasions(),
         **load_wear_rules(),
+        "types": type_names(),
         "preferences": load_preferences(),
     }
 

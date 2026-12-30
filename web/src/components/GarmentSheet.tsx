@@ -10,6 +10,7 @@ import { Sheet } from "./Sheet";
 import { times } from "./WearLimits";
 import { Working, workingLabel } from "./Working";
 import { useBuild } from "../data/BuildProvider";
+import { CATEGORIES } from "../data/categories";
 import { useWardrobe } from "../data/WardrobeProvider";
 import type { AppConfig, Garment, GarmentColor, Look } from "../data/types";
 import { api, type LabelPatch } from "../lib/api";
@@ -18,12 +19,11 @@ import { capitalize } from "../lib/dates";
 // Review and correct one piece. Anything you change is stored as yours and always wins over
 // the AI's labels, even after a re-label. Saving marks the piece as checked.
 
-const CATEGORIES = ["top", "bottom", "dress", "outerwear", "shoes", "accessory"];
 const LAYERS = ["base", "mid", "outer"];
 const SLEEVES = ["sleeveless", "short", "long", "wide"];
+const LENGTHS = { cropped: "Cropped (not with leggings)", regular: "Regular, to the hips", long: "Long, covers the hips" };
 const SEASONS = ["spring", "summer", "fall", "winter"];
 const TEXT: [keyof Garment, string][] = [
-  ["subcategory", "Type"],
   ["material", "Material"],
   ["care", "Care"],
   ["pattern", "Pattern"],
@@ -183,6 +183,12 @@ export function GarmentSheet({ garment, config, onClose }: { garment: Garment; c
     const cur = (value(k) as string[]) ?? [];
     set(k, cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]);
   };
+  // A bag isn't worn or washed like the top it was taken for, so the wear limit follows the category.
+  const setCategory = (c: string) =>
+    setDraft((d) => ({ ...d, category: c, wear_group: config?.default_group_by_category[c] ?? value("wear_group"), subcategory: g.subcategory }));
+  const types = config?.types?.[String(value("category"))] ?? [];
+  const typed = "subcategory" in changes ? String(changes.subcategory) : (g.type ?? "");
+  const type = types.includes(typed) ? typed : "";
   const Mark = ({ k }: { k: keyof Garment }) =>
     mine.has(k) && !(k in draft) ? (
       <button className="link-btn yours" onClick={() => undo(k)} disabled={busy || locked} title="Use the AI's label again">
@@ -339,12 +345,22 @@ export function GarmentSheet({ garment, config, onClose }: { garment: Garment; c
         </label>
         <label className="form-row">
           <span className="small muted">Category</span>
-          <select value={String(value("category") ?? "")} onChange={(e) => set("category", e.target.value)}>
+          <select value={String(value("category") ?? "")} onChange={(e) => setCategory(e.target.value)}>
             {!value("category") && <option value="">Choose…</option>}
-            {CATEGORIES.map((c) => <option key={c} value={c}>{label(c)}</option>)}
+            {CATEGORIES.map((c) => <option key={c.id} value={c.id}>{c.one}</option>)}
           </select>
           <Mark k="category" />
         </label>
+        {types.length > 0 && (
+          <label className="form-row">
+            <span className="small muted">Type</span>
+            <select value={type} onChange={(e) => set("subcategory", e.target.value)}>
+              {!type && <option value="">Choose…</option>}
+              {types.map((t) => <option key={t} value={t}>{label(t)}</option>)}
+            </select>
+            <Mark k="subcategory" />
+          </label>
+        )}
         <div className="form-row form-row-wide">
           <div className="row-between">
             <span className="small muted">Colours, main one first</span>
@@ -375,6 +391,16 @@ export function GarmentSheet({ garment, config, onClose }: { garment: Garment; c
               {SLEEVES.map((s) => <option key={s} value={s}>{s === "wide" ? "Wide (no cardigan over it)" : label(s)}</option>)}
             </select>
             <Mark k="sleeves" />
+          </label>
+        )}
+        {value("category") === "top" && (
+          <label className="form-row">
+            <span className="small muted">Length</span>
+            <select value={String(value("length") ?? "")} onChange={(e) => set("length", e.target.value)}>
+              {!value("length") && <option value="">Choose…</option>}
+              {Object.entries(LENGTHS).map(([k, text]) => <option key={k} value={k}>{text}</option>)}
+            </select>
+            <Mark k="length" />
           </label>
         )}
         <label className="form-row">

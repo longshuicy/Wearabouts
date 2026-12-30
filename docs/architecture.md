@@ -45,6 +45,9 @@ The model proposes; code decides:
 
 - `validate_outfits.py`: complete, no duplicates, known tags, sensible layers.
 - `warmth.py`: a look's temperature range reaches as high as its pieces allow (a tee with shorts: warm and hot).
+- `types.py`: the specific type of a piece (jeans, midi skirt, tote), from its name and type label and the word lists in `config/types.yaml`. No AI, so editing that file regroups the wardrobe at once. A type the user picked always wins.
+- Categories: top, bottom, dress, outerwear and shoes make a look; accessory, jewelry, bag and umbrella (`EXTRAS` in `common.py`) only finish one. Looks are never built around those, and two looks that differ only in them count as duplicates. Umbrellas aren't sent to the looks model.
+- `length` (cropped, regular, long) is a label for tops, used by the leggings rule. It is left out of what counts as a changed piece, so filling it in never asks for a rebuild.
 - `pairing.py`: leggings only for workouts, sporty bottoms only with sporty shoes, no cropped top with leggings, no sneakers, hiking boots or puffer vest with a dress, no cardigan over wide sleeves, one sweater or hoodie at a time, nothing but a cardigan or outerwear with a dress. Looks made before a rule are hidden, and dropped by the next build.
 
 The rules depend on the labels, so a label that contradicts a piece's name (a "sweater" in the base layer) is flagged for you to change or keep. A label you set yourself is never questioned.

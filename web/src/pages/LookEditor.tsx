@@ -280,7 +280,7 @@ function Editor({ data, config, base }: { data: Wardrobe; config: AppConfig; bas
   );
 }
 
-const MAIN: Category[] = ["dress", "top", "bottom", "outerwear", "shoes", "accessory"];
+const MAIN: Category[] = ["dress", "top", "bottom", "outerwear", "shoes", "bag", "accessory", "jewelry", "umbrella"];
 
 /** "Striped tee with black jeans", for a look left without a name. */
 function nameFrom(pieces: Garment[]): string {
