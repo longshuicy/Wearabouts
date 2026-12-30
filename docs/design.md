@@ -13,7 +13,7 @@ A quiet fashion magazine about clothes you already own.
 
 ## Pictures
 
-Cut-outs on warm white with soft shadows, at real-life proportions, except that in looks jewelry, bags and small accessories are drawn a little larger, to be seen. Tops are sized by the body, not the sleeves. In the Wardrobe grid, shoes, bags and jewelry are smaller than clothes, but not to scale, so an earring can still be seen.
+Cut-outs on warm white with soft shadows, at real-life proportions, except that in looks jewelry, bags and small accessories are drawn a little larger, to be seen. Tops are sized by the body, not the sleeves. Clothes, shoes and tights fill the main part of a look; its other accessories, jewelry and bags stand in a narrow column on the right. In the Wardrobe grid, shoes, bags and jewelry are smaller than clothes, but not to scale, so an earring can still be seen.
 Arrangements vary from look to look but stay the same for each look. A piece without a photo is a simple silhouette.
 
 ## Type and colour

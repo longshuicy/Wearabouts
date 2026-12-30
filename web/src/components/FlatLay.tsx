@@ -153,6 +153,10 @@ function bodyOf(g: Garment): number | null {
 }
 const MAX_WIDTH = 150; // very wide sleeves or hems
 const MARGIN = 0.05; // of the frame, on each side
+const COLUMN = 0.24; // of the frame's width, on the right, for accessories when a look has any
+const GUTTER = 0.03; // between the clothes and that column
+/** Kept out of the clothes, in the column. Tights are laid out with the clothes: they are as long as trousers. */
+const inColumn = (g: Garment) => isExtra(g) && !/tights|stockings|pantyhose/.test(`${g.type ?? ""} ${g.subcategory} ${g.name}`.toLowerCase());
 
 /** What a cut-out looks like: width / height, and how much of its width is the body (1: no sleeves). */
 interface Shape { aspect: number; body: number }
@@ -286,7 +290,8 @@ function bounds(boxes: Box[]): Rect {
     y0: Math.min(...rs.map((r) => r.y0)), y1: Math.max(...rs.map((r) => r.y1)),
   };
 }
-const sideOf = (r: Rect) => Math.max(r.x1 - r.x0, r.y1 - r.y0);
+/** Side of the square frame a group needs when it may use `wide` of the frame's width and all of its height. */
+const sideOf = (r: Rect, wide = 1) => Math.max((r.x1 - r.x0) / wide, r.y1 - r.y0);
 const shared = (a: Rect, b: Rect) =>
   Math.max(0, Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0)) * Math.max(0, Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0));
 
@@ -305,17 +310,17 @@ function settle(b: Box, x: number, y: number, placed: Box[]): Box {
   return best;
 }
 
-/** How well the pieces fill a square: lower is better. Counts the frame they need, empty areas inside
+/** How well the pieces fill their part of the frame: lower is better. Counts the frame they need, empty areas inside
  * it, and pieces hidden too much by those in front. */
-function looseness(boxes: Box[]): number {
-  const rects = boxes.map(core), arms = boxes.filter((b) => b.body < 1).map(sleeves), all = bounds(boxes), size = sideOf(all);
+function looseness(boxes: Box[], wide: number): number {
+  const rects = boxes.map(core), arms = boxes.filter((b) => b.body < 1).map(sleeves), all = bounds(boxes), size = sideOf(all, wide);
   const area = boxes.reduce((n, b) => n + b.w * b.h * (1 + b.body) / 2, 0);
-  const x0 = (all.x0 + all.x1 - size) / 2, y0 = (all.y0 + all.y1 - size) / 2;
+  const x0 = (all.x0 + all.x1 - size * wide) / 2, y0 = (all.y0 + all.y1 - size) / 2;
   let gaps = 0;
   const N = 8;
   for (let i = 0; i < N; i++)
     for (let j = 0; j < N; j++) {
-      const x = x0 + (size * (i + 0.5)) / N, y = y0 + (size * (j + 0.5)) / N;
+      const x = x0 + (size * wide * (i + 0.5)) / N, y = y0 + (size * (j + 0.5)) / N;
       let d = Infinity;
       for (const r of [...rects, ...arms]) d = Math.min(d, Math.hypot(Math.max(r.x0 - x, 0, x - r.x1), Math.max(r.y0 - y, 0, y - r.y1)));
       gaps += (d / size) ** 2;
@@ -343,34 +348,77 @@ function looseness(boxes: Box[]): number {
 }
 
 /** Nudge pieces one at a time, keeping every move that fills the frame better. */
-function tighten(boxes: Box[], roll: () => number): { boxes: Box[]; cost: number } {
-  let now = boxes, cost = looseness(now);
-  const size = sideOf(bounds(boxes));
+function tighten(boxes: Box[], roll: () => number, wide: number): { boxes: Box[]; cost: number } {
+  let now = boxes, cost = looseness(now, wide);
+  const size = sideOf(bounds(boxes), wide);
   for (let i = 0; i < NUDGES; i++) {
     const k = Math.floor(roll() * now.length), step = size * 0.16 * (1 - i / NUDGES) + 1;
     const next = now.map((b, j) => (j === k ? { ...b, x: b.x + (roll() - 0.5) * 2 * step, y: b.y + (roll() - 0.5) * 2 * step } : b));
-    const c = looseness(next);
+    const c = looseness(next, wide);
     if (c < cost) { now = next; cost = c; }
   }
   return { boxes: now, cost };
 }
 
-const composed = new Map<string, Box[]>(); // the same look is drawn on several pages
+/** Lean each accessory away from the pieces nearest to it, or a look with a few of them all tips over to one
+ * side. Turning a piece the other way takes up the same space, so nothing has to move. */
+function counterLean(boxes: Box[]): Box[] {
+  const free = (b: Box) => isExtra(b.g);
+  const done = boxes.filter((b) => !free(b));
+  for (const b of boxes.filter(free).sort((a, c) => c.w * c.h - a.w * a.h)) {
+    const pull = done.reduce((n, o) => n + Math.sign(o.tilt) / (Math.hypot(o.x - b.x, o.y - b.y) + 1) ** 2, 0);
+    done.push({ ...b, tilt: pull > 0 ? -Math.abs(b.tilt) : Math.abs(b.tilt) });
+  }
+  return done;
+}
 
-function compose(items: Garment[], shapeOf: (g: Garment) => Shape): Box[] {
+/** Accessories one above the other in their column, always in the same order, each made to fit its width. */
+function stack(items: Garment[], shapeOf: (g: Garment) => Shape, roll: () => number, column: Rect): Box[] {
+  const order = ["jewelry", "accessory", "bag", "umbrella"];
+  const wide = column.x1 - column.x0, high = column.y1 - column.y0, gap = high * 0.05;
+  const boxes = [...items].sort((a, b) => order.indexOf(a.category) - order.indexOf(b.category)).map((g, i): Box => {
+    const a = shapeOf(g).aspect, long = drawnSize(g, a);
+    const b: Box = { g, x: 0, y: 0, w: a >= 1 ? long : long * a, h: a >= 1 ? long / a : long, body: 1, tilt: 4 + roll() * 6, z: 60 + i };
+    const r = rect(b), fit = Math.min(1, wide / (r.x1 - r.x0));
+    return { ...b, w: b.w * fit, h: b.h * fit };
+  });
+  const tall = (b: Box) => rect(b).y1 - rect(b).y0;
+  const fit = Math.min(1, (high - gap * (boxes.length - 1)) / boxes.reduce((n, b) => n + tall(b), 0));
+  const all = boxes.map((b) => ({ ...b, w: b.w * fit, h: b.h * fit }));
+  let y = (column.y0 + column.y1 - all.reduce((n, b) => n + tall(b) + gap, -gap)) / 2;
+  return all.map((b) => {
+    const h = tall(b), at = { ...b, x: (column.x0 + column.x1) / 2, y: y + h / 2 };
+    y += h + gap;
+    return at;
+  });
+}
+
+interface Layout { boxes: Box[]; frame: Rect }
+const composed = new Map<string, Layout>(); // the same look is drawn on several pages
+
+function compose(items: Garment[], shapeOf: (g: Garment) => Shape): Layout {
   const ids = items.map((g) => g.id).sort().join("|");
   const key = items.map((g) => [g.id, g.category, g.layer, g.subcategory, g.name, shapeOf(g).aspect.toFixed(2), shapeOf(g).body.toFixed(2)].join(":")).join("|");
   const known = composed.get(key);
-  if (known) return known.map((b) => ({ ...b, g: items.find((g) => g.id === b.g.id) ?? b.g })); // with its current picture
+  if (known) return { ...known, boxes: known.boxes.map((b) => ({ ...b, g: items.find((g) => g.id === b.g.id) ?? b.g })) }; // with its current picture
   const roll = dice(ids);
   roll();
+  const extras = items.filter(inColumn), main = items.filter((g) => !inColumn(g));
+  const wide = !extras.length ? 1 : main.length ? 1 - COLUMN - GUTTER : 0; // of the frame, for the clothes and shoes
   let best: Box[] = [], least = Infinity;
-  for (let i = 0; i < TRIES; i++) {
-    const t = tighten(arrange(items, shapeOf, roll), roll);
+  for (let i = 0; main.length && i < TRIES; i++) {
+    const t = tighten(arrange(main, shapeOf, roll), roll, wide);
     if (t.cost < least) { least = t.cost; best = t.boxes; }
   }
-  composed.set(key, best);
-  return best;
+  // The clothes in the middle of their part, the column to the right of it.
+  const all = main.length ? bounds(best) : { x0: 0, x1: 0, y0: 0, y1: 100 };
+  const size = main.length ? sideOf(all, wide) : 100;
+  const x0 = (all.x0 + all.x1 - size * wide) / 2, y0 = (all.y0 + all.y1 - size) / 2;
+  const frame = { x0, x1: x0 + size, y0, y1: y0 + size };
+  const column = main.length ? { ...frame, x0: frame.x1 - size * COLUMN } : frame;
+  const layout = { boxes: counterLean([...best, ...stack(extras, shapeOf, roll, column)]), frame };
+  composed.set(key, layout);
+  return layout;
 }
 
 function arrange(items: Garment[], shapeOf: (g: Garment) => Shape, roll: () => number): Box[] {
@@ -427,11 +475,12 @@ function arrange(items: Garment[], shapeOf: (g: Garment) => Shape, roll: () => n
     out.push(b);
   }
 
-  // Shoes and accessories take the room that is left, on the side away from the bottom.
+  // Shoes and tights take the room that is left, on the side away from the bottom.
   const small = items.filter((g) => g.category === "shoes" || isExtra(g) || (g.category === "bottom" && g !== bottom))
     .sort((a, b) => Number(b.category === "shoes") - Number(a.category === "shoes"));
   small.forEach((g, i) => {
-    const b = box(g, 40 + i, side * (g.category === "shoes" ? tilt(-16, -6) : tilt(6, 16)));
+    const b = box(g, 40 + i, side * (g.category === "shoes" ? tilt(-16, -6) : tilt(6, 16))); // counterLean picks the accessories' side
+    if (isExtra(g) && b.h > 60) b.tilt *= 0.5; // long pieces, such as tights, look like they fall over sooner
     if (!out.length) return void out.push(b);
     const all = bounds(out);
     const shoes = g.category === "shoes";
@@ -446,10 +495,9 @@ function arrange(items: Garment[], shapeOf: (g: Garment) => Shape, roll: () => n
  * screen: the magazine draws its looks from this. */
 export interface Placed { g: Garment; left: number; top: number; width: number; height: number; tilt: number; z: number }
 function place(items: Garment[]): Placed[] {
-  const boxes = compose(items, (g) => shapes.get(garmentImage(g, true) ?? "") ?? PLAIN);
-  const all = bounds(boxes);
-  const scale = (1 - 2 * MARGIN) / Math.max(sideOf(all), 1);
-  const midX = (all.x0 + all.x1) / 2, midY = (all.y0 + all.y1) / 2;
+  const { boxes, frame } = compose(items, (g) => shapes.get(garmentImage(g, true) ?? "") ?? PLAIN);
+  const scale = (1 - 2 * MARGIN) / Math.max(sideOf(frame), 1);
+  const midX = (frame.x0 + frame.x1) / 2, midY = (frame.y0 + frame.y1) / 2;
   return boxes.map((b) => ({
     g: b.g, tilt: b.tilt, z: b.z, width: b.w * scale, height: b.h * scale,
     left: 0.5 + (b.x - b.w / 2 - midX) * scale, top: 0.5 + (b.y - b.h / 2 - midY) * scale,
