@@ -12,6 +12,7 @@ import { Overview } from "../components/Overview";
 import { WardrobeAnalysis } from "../components/WardrobeAnalysis";
 import { Hamper } from "../components/Hamper";
 import { LaundryPaceTable } from "../components/LaundryPace";
+import { LooksLink } from "../components/LooksLink";
 import { LooksPanel } from "../components/LooksPanel";
 import { canBeInLook, CATEGORIES, isExtra, MAX_PIECES } from "../data/categories";
 import { useBuild } from "../data/BuildProvider";
@@ -274,15 +275,17 @@ export default function Wardrobe() {
           <Overview items={items} flag={tileStatus} onOpen={tap} chosen={chosen} blocked={blocked} />
         ) : <div className="garment-grid">
           {items.map((g) => (
-            <button key={g.id} className={`garment-tile ${chosen?.includes(g.id) ? "is-chosen" : ""}`} onClick={() => tap(g.id)} aria-pressed={chosen ? chosen.includes(g.id) : undefined} disabled={blocked(g)} aria-label={`${g.name}: ${workingLabel(g) ?? tileStatus(g) ?? (chosen ? "select" : "edit")}${g.enhanced ? ", AI-enhanced picture" : ""}`}>
+            <div key={g.id} className="tile-cell">
+            <button className={`garment-tile ${chosen?.includes(g.id) ? "is-chosen" : ""}`} onClick={() => tap(g.id)} aria-pressed={chosen ? chosen.includes(g.id) : undefined} disabled={blocked(g)} aria-label={`${g.name}: ${workingLabel(g) ?? tileStatus(g) ?? (chosen ? "select" : "edit")}${g.enhanced ? ", AI-enhanced picture" : ""}`}>
               <div className="garment-tile-art">
                 <GarmentArt g={g} small scale={scaleOf(g)} />
-                <span className="tile-count" title="Looks this piece appears in">{used(g)}</span>
                 <Working label={workingLabel(g)} />
                 {tileStatus(g) && <span className={`tile-badge is-${tileTone(g)}`}>{tileStatus(g)}</span>}
               </div>
               <span className="small">{g.enhanced ? <MarkedName name={g.name} /> : g.name}</span>
             </button>
+            {chosen || !used(g) ? <span className="tile-count" title="Looks this piece appears in">{used(g)}</span> : <LooksLink g={g} className="tile-count" />}
+            </div>
           ))}
         </div>}
         {chosen && (

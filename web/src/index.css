@@ -260,6 +260,7 @@ select {
 
 /* ---------- Lookbook ---------- */
 .lookbook-layout { display: block; }
+.lookbook .search { flex: none; width: 100%; }
 .facet { border: none; margin: 0 0 14px; padding: 0; }
 .facet legend { padding: 0; margin-bottom: 8px; }
 .look-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 12px; }
@@ -275,8 +276,7 @@ select {
 .list-head { margin-bottom: 6px; }
 .garment-row { display: flex; align-items: center; gap: 12px; min-height: 64px; border-top: 1px solid var(--hairline); padding: 6px 0; }
 button.garment-row { width: 100%; border-width: 1px 0 0; border-style: solid; border-color: var(--hairline); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
-.garment-edit { margin-left: auto; color: var(--muted); }
-.garment-row:hover .garment-name, .garment-row:hover .garment-edit { text-decoration: underline; text-underline-offset: 3px; }
+.garment-row:hover .garment-name { text-decoration: underline; text-underline-offset: 3px; }
 .garment-thumb { width: 48px; height: 48px; flex-shrink: 0; background: var(--canvas); border-radius: 2px; padding: 4px; }
 .garment-thumb img, .garment-thumb svg { width: 100%; height: 100%; object-fit: contain; }
 .garment-name { font-size: 14px; font-weight: 500; }
@@ -288,6 +288,12 @@ button.garment-row { width: 100%; border-width: 1px 0 0; border-style: solid; bo
 .look-piece { display: flex; align-items: center; gap: 10px; border-top: 1px solid var(--hairline); }
 .look-piece > button.garment-row { border-top: none; flex: 1; min-width: 0; }
 .look-piece .pill, a.pill { text-decoration: none; }
+.looks-link { display: inline-flex; align-items: center; min-height: 36px; color: var(--accent); font-size: 12px; font-weight: 600; white-space: nowrap; }
+.look-piece .looks-link { min-height: 44px; min-width: 56px; font-variant-numeric: tabular-nums; }
+.looks-link { text-decoration: none; }
+.piece-link { text-decoration: underline; text-decoration-color: var(--dash); text-underline-offset: 2px; }
+.piece-link:hover { color: var(--text); text-decoration-color: currentColor; }
+.looks-link:hover { text-decoration: underline; text-underline-offset: 3px; }
 .pill-round { width: 44px; padding: 0; justify-content: center; font-size: 18px; flex-shrink: 0; }
 .add-pieces { padding-top: 12px; border-top: 1px solid var(--hairline); }
 .preview-empty { height: 100%; display: flex; align-items: center; justify-content: center; padding: 24px; text-align: center; color: #6f675c; }
@@ -356,7 +362,11 @@ button.garment-row { width: 100%; border-width: 1px 0 0; border-style: solid; bo
 .garment-tile { display: flex; flex-direction: column; gap: 6px; }
 .garment-tile-art { position: relative; height: 112px; background: var(--canvas); border: 1px solid var(--hairline); border-radius: 2px; padding: 10px; }
 .garment-tile-art img, .garment-tile-art svg { width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 4px 6px var(--shadow)); }
-.tile-count { position: absolute; top: 6px; right: 8px; font-size: 10px; font-weight: 600; color: #6f675c; }
+.tile-cell { position: relative; min-width: 0; }
+.tile-cell > .garment-tile { width: 100%; }
+.tile-count { position: absolute; top: 0; right: 0; padding: 7px 8px 10px 12px; font-size: 11px; font-weight: 600; color: #6f675c; text-decoration: none; }
+span.tile-count { pointer-events: none; }
+a.tile-count:hover { text-decoration: underline; text-underline-offset: 3px; }
 button.garment-tile { border: none; background: none; padding: 0; text-align: left; cursor: pointer; }
 button.garment-tile:hover .garment-tile-art, button.garment-tile:focus-visible .garment-tile-art { border-color: var(--dash); }
 .tile-badge { position: absolute; left: 6px; bottom: 6px; padding: 2px 8px; border-radius: 10px; font-size: 10px; font-weight: 600; letter-spacing: 0.04em; background: var(--text); color: var(--on-dark); }
