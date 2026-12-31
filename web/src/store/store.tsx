@@ -2,7 +2,7 @@
 // plan, and kept in this browser's localStorage under "wearabouts:state" as an offline copy.
 import { createContext, useContext, useEffect, useMemo, useReducer, useRef, type ReactNode } from "react";
 import type { RemotePlanner } from "../data/WardrobeProvider";
-import type { AppConfig, LaundryRules } from "../data/types";
+import type { AppConfig, LaundryRules, WashLog } from "../data/types";
 import { apiUrl } from "../lib/api";
 import { readJson, writeJson } from "../lib/storage";
 import { isWeekend, type Weekday } from "../lib/dates";
@@ -31,9 +31,11 @@ export interface UserState {
   weekend: boolean;
   /** the laundry rules the user changed; the rest are the defaults */
   laundry: LaundryRules;
+  /** washes, and planned pieces that weren't worn */
+  wash: WashLog;
 }
 
-const EMPTY: UserState = { version: 2, locks: {}, picks: {}, routine: null, special: {}, favourites: [], seed: 0, seeds: {}, units: null, weekend: false, laundry: {} };
+const EMPTY: UserState = { version: 2, locks: {}, picks: {}, routine: null, special: {}, favourites: [], seed: 0, seeds: {}, units: null, weekend: false, laundry: {}, wash: { washed: {}, unworn: {} } };
 
 type Action =
   | { type: "pick"; date: string; outfit: string }
@@ -48,6 +50,7 @@ type Action =
   | { type: "units"; units: Units }
   | { type: "weekend"; on: boolean }
   | { type: "laundry"; rules: LaundryRules | null }
+  | { type: "wash"; wash: WashLog }
   | { type: "hydrate"; state: UserState };
 
 const without = <T,>(rec: Record<string, T>, key: string) => {
@@ -102,6 +105,8 @@ function reducer(s: UserState, a: Action): UserState {
       return { ...s, weekend: a.on };
     case "laundry": // null: back to the defaults
       return { ...s, laundry: a.rules ? { ...s.laundry, ...a.rules } : {} };
+    case "wash":
+      return { ...s, wash: a.wash };
     case "hydrate":
       return a.state;
   }

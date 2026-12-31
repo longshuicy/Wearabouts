@@ -29,20 +29,21 @@ export function LaundryPaceTable({ outfits, garments, config }: { outfits: Outfi
     writeJson(LOAD_KEY, null);
     dispatch({ type: "laundry", rules: null });
   };
-  const known = rows.filter((r) => r.ideal !== null);
-  const ideals = known.map((r) => r.ideal!);
+  const ideals = rows.flatMap((r) => r.ideal ?? []);
   const [soonest, latest] = [Math.min(...ideals), Math.max(...ideals)];
-  const longest = known.length ? known.reduce((a, b) => (b.stretch > a.stretch ? b : a)) : null;
-  const shortest = known.length ? known.reduce((a, b) => (b.stretch < a.stretch ? b : a)) : null;
+  const most = Math.max(...rows.map((r) => r.stretch), 1);
 
   return (
-    <div className="stack-16">
+    <section className="stack-12 pace-panel" aria-labelledby="pace-title">
       <div className="row-between wrap">
-      {longest && shortest ? <dl className="facts" aria-live="polite">
-        <div><dd className="serif">{soonest === latest ? days(latest) : `${soonest}–${latest} days`}</dd><dt>ideal time between washes</dt></div>
-        <div><dd className="serif">{days(longest.stretch)}</dd><dt>longest stretch, in {longest.band} weather</dt></div>
-        {shortest !== longest && <div><dd className="serif">{days(shortest.stretch)}</dd><dt>shortest stretch, in {shortest.band} weather</dt></div>}
-      </dl> : <p className="analysis-text muted">Too few looks to say how often to wash. Build more looks{changed && ", or loosen your laundry rules"}.</p>}
+        <div className="stack-2">
+          <h2 id="pace-title" className="card-title">How long your clothes last</h2>
+          <p className="small-body muted" aria-live="polite">
+            {ideals.length
+              ? <>Best washed every {soonest === latest ? days(latest) : `${soonest} to ${latest} days`}.{firsts.length > 0 && ` ${capitalize(firsts.join(" or "))} run out first.`}</>
+              : <>Too few looks to say how often to wash. Build more looks{changed && ", or loosen your laundry rules"}.</>}
+          </p>
+        </div>
         <button className="pill pill-sm" aria-expanded={editing} aria-controls="laundry-rules" onClick={() => setEditing((e) => !e)}>
           {editing ? "Done" : "Change laundry rules"}
         </button>
@@ -67,34 +68,32 @@ export function LaundryPaceTable({ outfits, garments, config }: { outfits: Outfi
           </div>
         </section>
       )}
-      <div className="table-scroll">
-        <table className="pace">
-          <thead><tr><th scope="col">Weather</th><th scope="col">Ideal</th><th scope="col">Stretch</th><th scope="col">Each wash</th></tr></thead>
-          <tbody>
-            {rows.map((r) => (
-              <tr key={r.band}>
-                <th scope="row">{capitalize(r.band)} <span className="muted small">{bandRange(r.temps, units)}</span></th>
-                {r.ideal === null
-                  ? <td colSpan={3} className="muted">Too few looks to say ({r.looks})</td>
-                  : <><td><strong>Every {days(r.ideal)}</strong></td><td>Up to {days(r.stretch)}</td><td>{r.load} pieces</td></>}
-              </tr>
-            ))}
-          </tbody>
-        </table>
+      <ul className="pace-strip">
+        {rows.map((r) => (
+          <li key={r.band}>
+            <span><strong>{capitalize(r.band)}</strong> <span className="muted">{bandRange(r.temps, units)}</span></span>
+            {r.ideal === null
+              ? <span className="muted">Too few looks ({r.looks})</span>
+              : <>
+                  <span className="load-bar" aria-hidden="true"><span style={{ width: `${(r.stretch / most) * 100}%` }} /></span>
+                  <span>Lasts <strong>{days(r.stretch)}</strong></span>
+                  <span className="muted">Wash every {days(r.ideal)}</span>
+                </>}
+          </li>
+        ))}
+      </ul>
       </div>
-      </div>
-      {firsts.length > 0 && <p className="analysis-text">What runs out first: {firsts.join(" or ")}.</p>}
       <details className="builtin small">
         <summary>How this is worked out</summary>
         <div className="stack-8 analysis-text muted">
-          <p className="analysis-text"><strong>Stretch</strong> is about how many days in a row you could wear a clean look you already have, one look a day. New looks can make it longer.</p>
-          <p className="analysis-text"><strong>Ideal</strong> is when a load of {load} pieces is full, but never later than {days(wait)}{keep > 0 && `, and with about ${KEEP[keep as keyof typeof KEEP]?.toLowerCase() ?? `${keep}%`} of the stretch left`}.</p>
+          <p className="analysis-text"><strong>Lasts</strong> is about how many days in a row you could wear a clean look you already have, one look a day. New looks can make it longer.</p>
+          <p className="analysis-text"><strong>Wash every</strong> is when a load of {load} pieces is full, but never later than {days(wait)}{keep > 0 && `, and with about ${KEEP[keep as keyof typeof KEEP]?.toLowerCase() ?? `${keep}%`} of that time left`}.</p>
           <p className="analysis-text">Washed after: {washed.map(([name, g]) => `${name} ${g.wears_before_wash} ${g.wears_before_wash === 1 ? "wear" : "wears"}`).join(", ")}. Shoes and accessories don’t count.</p>
-          <p className="analysis-text">These rules don’t change the weekly plan. That follows the wear limits on the Week page.</p>
+          <p className="analysis-text">The same wears per wash decide what goes in the hamper. None of this changes the weekly plan, which follows the wear limits on the Week page.</p>
           <p className="analysis-text">Underwear, socks, pajamas and towels aren’t in the app. If those run out sooner, they set the pace.</p>
         </div>
       </details>
-    </div>
+    </section>
   );
 }
 

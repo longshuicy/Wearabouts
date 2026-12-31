@@ -71,8 +71,9 @@ export function LooksPanel({ slim = false }: { slim?: boolean }) {
   const pieces = [fresh && plural(fresh, "new piece"), corrected && plural(corrected, "corrected piece")].filter(Boolean).join(" and ");
   const most = maxNewLooks(count);
   const all = data?.garments.filter((g) => g.status === "ready" && g.category && !isExtra(g)).length ?? 0;
-  const step = at ? ` (step ${at.now} of ${at.of})` : "";
-  const last = at && at.now === at.of;
+  const last = at && at.now === at.of; // the analysis, after every batch
+  const batches = at ? at.of - 1 : 0;
+  const step = at && !last ? ` (batch ${at.now} of ${batches})` : "";
   const working =
     p.job?.kind === "analysis" || p.job?.progress === "analysis" || last ? `Updating your wardrobe analysis${step}…` : `Building new looks${step}…`;
 
@@ -100,7 +101,7 @@ export function LooksPanel({ slim = false }: { slim?: boolean }) {
                 start(
                   "Continue building?",
                   "Continue",
-                  { task: "looks", text: at && !last ? `The remaining ${plural(at.of - at.now + 1, "step")}, ending with your wardrobe analysis` : "Finish the wardrobe analysis" },
+                  { task: "looks", text: at && !last ? `The remaining ${plural(at.of - at.now, "batch", "batches")}, then your wardrobe analysis` : "Finish the wardrobe analysis" },
                   () => api.controlLooks("resume"),
                   "Finished requests are reused, unless you changed pieces, favourites or planned days meanwhile.",
                 )
@@ -150,11 +151,11 @@ export function LooksPanel({ slim = false }: { slim?: boolean }) {
       {busy && at && (
         <>
           <p className="small">
-            {last ? "Every look is made. The last step updates your wardrobe analysis." : <>Building looks around: <span className="muted">{at.steps[at.now - 1]}</span></>}
+            {last ? "Every look is made. Now your wardrobe analysis is being updated." : <>This batch features: <span className="muted">{at.steps[at.now - 1]}</span></>}
           </p>
           <details className="build-steps">
-            <summary className="small">All {at.of} steps</summary>
-            <p className="small muted">Each step is one AI request for up to 8 pieces. It combines them with anything else you own.</p>
+            <summary className="small">{plural(batches, "batch", "batches")}, then the analysis</summary>
+            <p className="small muted">Each batch makes up to 8 separate looks that feature these pieces, combined with anything else you own. The number of batches depends on how many pieces there are, 8 to a batch.</p>
             <ol className="small">
               {at.steps.map((text, i) => (
                 <li key={i} className={i + 1 < at.now ? "is-done" : i + 1 === at.now ? "is-now" : ""} aria-current={i + 1 === at.now ? "step" : undefined}>
