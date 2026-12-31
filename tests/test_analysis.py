@@ -25,8 +25,8 @@ def test_profile_and_inspiration_keep_only_pieces_you_own(monkeypatch):
         return {
             "style_dna": {"headline": "Tees and jeans", "summary": "S", "silhouettes": [], "aesthetics": [],
                           "traits": [{"aspect": "colors", "note": "N"}],
-                          "formulas": [{"name": "A", "garments": ["tee", "jeans", "gone"], "note": "N"},
-                                       {"name": "B", "garments": ["gone", "tee"], "note": "N"}]},
+                          "formulas": [{"garments": ["tee", "jeans", "gone"], "note": "N"},
+                                       {"garments": ["gone", "tee"], "note": "N"}]},
             "inspiration": {"styles": [{"name": "French casual", "why": "W", "try_it": "T", "garments": ["tee", "gone"]}],
                             "brands": [{"name": "X", "price": "budget", "known_for": "K", "why": "W"}],
                             "searches": ["tee and jeans"]},

@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { canBeInLook, CATEGORIES, isExtra, typeOf } from "../data/categories";
+import { canBeInLook, CATEGORIES, comboName, isExtra, typeOf } from "../data/categories";
 import type { Wardrobe } from "../data/WardrobeProvider";
 import type { Garment, LaundryRules, Outfit } from "../data/types";
 import { colorOrder } from "../lib/colors";
@@ -129,11 +129,12 @@ function style({ data }: Issue): Section | null {
     key: `style-trait-${i}`,
     node: <div className="mag-two">{pair.map((t) => <div key={t.aspect} className="mag-note"><h4>{capitalize(t.aspect)}</h4><p>{t.note}</p></div>)}</div>,
   })));
-  if (dna.formulas?.length) rows.push(head("style-formulas", "Combinations that work for you"), ...chunk(dna.formulas, 3).map((pair, i) => ({
+  const combos = (dna.formulas ?? []).filter((f) => piecesOf(data, f.garments).length > 1);
+  if (combos.length) rows.push(head("style-formulas", "Combinations that work for you"), ...chunk(combos, 3).map((pair, i) => ({
     key: `style-formula-${i}`,
     node: (
       <div className="mag-three">
-        {pair.map((f) => <div key={f.name} className="mag-note"><PieceStrip items={piecesOf(data, f.garments)} /><h4>{f.name}</h4><p>{f.note}</p></div>)}
+        {pair.map((f) => <div key={f.garments.join()} className="mag-note"><PieceStrip items={piecesOf(data, f.garments)} /><h4>{comboName(piecesOf(data, f.garments))}</h4><p>{f.note}</p></div>)}
       </div>
     ),
   })));

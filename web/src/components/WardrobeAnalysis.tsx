@@ -4,7 +4,7 @@ import { useAiConfirm } from "./AiConfirm";
 import { GarmentArt } from "./FlatLay";
 import { LooksLink } from "./LooksLink";
 import { useBuild } from "../data/BuildProvider";
-import { isExtra } from "../data/categories";
+import { comboName, isExtra } from "../data/categories";
 import { useWardrobe } from "../data/WardrobeProvider";
 import type { Garment } from "../data/types";
 import { api } from "../lib/api";
@@ -62,30 +62,24 @@ export function WardrobeAnalysis({ onOpen }: { onOpen: (id: string) => void }) {
 
   return (
     <div className="stack-24">
-      <div className="row-between wrap">
-        <p className="muted analysis-text">
-          {!a ? "No wardrobe analysis yet."
-            : a.stale ? `Counts and lists are up to date. The AI’s notes${a.computed_at ? ` are from ${new Date(a.computed_at).toLocaleDateString(undefined, { day: "numeric", month: "long" })},` : " are from"} before your latest changes.`
-            : a.computed_at ? `Written ${new Date(a.computed_at).toLocaleDateString(undefined, { day: "numeric", month: "long" })}.` : ""}
-        </p>
-        <button className="pill pill-sm" onClick={() => void update()} disabled={!pending?.model || active || held} title={pending?.model ? undefined : "Choose a model for looks and analysis in Settings first"}>
-          Update analysis
-        </button>
+      <div>
+        <div className="pill-scroll" role="tablist" aria-label="Analysis">
+          {(Object.keys(PARTS) as Part[]).map((p) => (
+            <button key={p} role="tab" aria-selected={part === p} aria-controls="analysis-part" className={`pill ${part === p ? "is-on" : ""}`} onClick={() => go(p)}>{PARTS[p]}</button>
+          ))}
+        </div>
+        <div className="row wrap gap-8 muted small part-note">
+          <span>
+            {!a ? "No wardrobe analysis yet."
+              : !a.computed_at ? ""
+              : `AI notes from ${new Date(a.computed_at).toLocaleDateString(undefined, { day: "numeric", month: "long" })}.${a.stale ? " Counts and lists are up to date." : ""}`}
+          </span>
+          <button className="link-btn" onClick={() => void update()} disabled={!pending?.model || active || held} title={pending?.model ? undefined : "Choose a model for looks and analysis in Settings first"}>
+            Update analysis
+          </button>
+        </div>
       </div>
       {error && <p className="notice" role="alert">{error}</p>}
-
-      <dl className="facts">
-        <Fact value={garments.length} label={garments.length === 1 ? "piece" : "pieces"} />
-        <Fact value={outfits.length} label={outfits.length === 1 ? "look" : "looks"} to={outfits.length ? "/lookbook" : undefined} />
-        <Fact value={`${clothes.length ? Math.round(((clothes.length - unused.length) / clothes.length) * 100) : 0}%`} label="of your clothes are in a look" />
-        <Fact value={unused.length} label="not in any look yet" to={unused.length ? "/wardrobe?show=unused" : undefined} />
-      </dl>
-
-      <div className="pill-scroll" role="tablist" aria-label="Analysis">
-        {(Object.keys(PARTS) as Part[]).map((p) => (
-          <button key={p} role="tab" aria-selected={part === p} aria-controls="analysis-part" className={`pill ${part === p ? "is-on" : ""}`} onClick={() => go(p)}>{PARTS[p]}</button>
-        ))}
-      </div>
 
       <div id="analysis-part" role="tabpanel" aria-label={PARTS[part]} className="analysis-part">
         {part === "style" && (
@@ -108,9 +102,9 @@ export function WardrobeAnalysis({ onOpen }: { onOpen: (id: string) => void }) {
             {!!a?.style_dna.formulas?.length && (
               <Section title="Combinations that work for you" wide>
                 <div className="card-grid">
-                  {a.style_dna.formulas.map((f) => (
-                    <article key={f.name} className="card stack-8">
-                      <h3 className="card-title">{f.name}</h3>
+                  {a.style_dna.formulas.filter((f) => own(f.garments).length > 1).map((f) => (
+                    <article key={f.garments.join()} className="card stack-8">
+                      <h3 className="card-title">{comboName(own(f.garments))}</h3>
                       {row(f.garments)}
                       <p className="analysis-text">{f.note}</p>
                     </article>
@@ -170,6 +164,12 @@ export function WardrobeAnalysis({ onOpen }: { onOpen: (id: string) => void }) {
 
         {part === "pieces" && (
           <>
+            <dl className="facts wide">
+              <Fact value={garments.length} label={garments.length === 1 ? "piece" : "pieces"} />
+              <Fact value={outfits.length} label={outfits.length === 1 ? "look" : "looks"} to={outfits.length ? "/lookbook" : undefined} />
+              <Fact value={`${clothes.length ? Math.round(((clothes.length - unused.length) / clothes.length) * 100) : 0}%`} label="of your clothes are in a look" />
+              <Fact value={unused.length} label="not in any look yet" to={unused.length ? "/wardrobe?show=unused" : undefined} />
+            </dl>
             <Section title="Most used" empty={!most.length && "Nothing yet."}>
               {most.map((p) => <PieceNote key={p.g.id} g={p.g} looks={p.looks} onOpen={onOpen}>{p.note}</PieceNote>)}
             </Section>

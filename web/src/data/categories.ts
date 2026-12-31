@@ -32,5 +32,14 @@ export const typeLabel = (type: string) => (type.startsWith("other ") ? "Other" 
 /** What to call a piece: its type, or the AI's own word when the type says little. */
 export const typeOf = (g: Garment) => capitalize(g.type && !g.type.startsWith("other ") ? g.type : g.subcategory);
 
+/** "Jeans, shirt, loafers": a combination, named by the clothes and shoes in it. Two pairs of shoes are a choice. */
+export function comboName(pieces: Garment[]): string {
+  const types = (list: Garment[]) => [...new Set(list.map((g) => typeOf(g).toLowerCase()).filter(Boolean))];
+  const main = pieces.filter((g) => !isExtra(g));
+  const named = main.length ? main : pieces;
+  const shoes = types(named.filter((g) => g.category === "shoes")).join(" or ");
+  return capitalize([...types(named.filter((g) => g.category !== "shoes")), shoes].filter(Boolean).join(", "));
+}
+
 /** Cut out and labelled, so it can go in a look. */
 export const canBeInLook = (g: Garment | undefined) => !!g?.category && (g.status ?? "ready") === "ready";

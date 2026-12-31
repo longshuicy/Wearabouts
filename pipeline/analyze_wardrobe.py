@@ -243,7 +243,7 @@ def analysis_schema(garment_ids: list[str], facet_names: list[str]) -> dict:
             "headline": {"type": "string"}, "summary": {"type": "string"},
             "silhouettes": _arr({"type": "string"}), "aesthetics": _arr({"type": "string"}),
             "traits": _arr(_obj({"aspect": _str_enum(ASPECTS), "note": {"type": "string"}})),
-            "formulas": _arr(_obj({"name": {"type": "string"}, "garments": _arr(gid), "note": {"type": "string"}})),
+            "formulas": _arr(_obj({"garments": _arr(gid), "note": {"type": "string"}})),
         }),
         "inspiration": _obj({
             "styles": _arr(_obj({"name": {"type": "string"}, "why": {"type": "string"}, "try_it": {"type": "string"},

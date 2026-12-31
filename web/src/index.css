@@ -353,6 +353,7 @@ button.garment-row { width: 100%; border-width: 1px 0 0; border-style: solid; bo
 }
 
 /* Wardrobe analysis */
+.part-note { margin-top: 12px; }
 .stack-24 { display: flex; flex-direction: column; gap: 24px; }
 .analysis-text { margin: 0; font-size: 14px; line-height: 1.55; }
 .analysis-lead { margin: 0; font-size: 16px; line-height: 1.6; }

@@ -119,7 +119,8 @@ export interface Analysis {
     silhouettes: string[];
     aesthetics: string[];
     traits?: { aspect: string; note: string }[];
-    formulas?: { name: string; garments: string[]; note: string }[];
+    /** shown with a name made from the pieces (comboName) */
+    formulas?: { garments: string[]; note: string }[];
   };
   inspiration?: {
     styles: { name: string; why: string; try_it: string; garments: string[] }[];
