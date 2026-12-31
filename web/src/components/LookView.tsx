@@ -6,6 +6,7 @@ import type { Outfit } from "../data/types";
 import { capitalize } from "../lib/dates";
 import { FlatLay, GarmentArt } from "./FlatLay";
 import { GarmentSheet } from "./GarmentSheet";
+import { LooksLink } from "./LooksLink";
 
 /** One look, shown large: picture, name and note, its pieces (click one to edit its labels; swap, remove or add with the buttons) and
  * substitutions. The Day page and the look's own page both use it and add their own buttons. */
@@ -58,8 +59,8 @@ export function LookView({ outfit: o, kicker, heading: Heading = "h1", to, editT
                 <span className="garment-name">{g.name}</span>
                 <span className="muted small">{typeOf(g)}{g.colors[0] ? ` · ${g.colors[0].name}` : ""}</span>
               </div>
-              <span className="garment-edit small" aria-hidden="true">Labels</span>
             </button>
+            <LooksLink g={g} className="looks-link" />
             {editTo && <Link className="pill pill-sm" to={`${editTo}swap=${encodeURIComponent(g.id)}`} aria-label={`Swap ${g.name}`}>Swap</Link>}
             {editTo && <Link className="pill pill-sm pill-round" to={`${editTo}remove=${encodeURIComponent(g.id)}`} aria-label={`Remove ${g.name}`} title="Remove">−</Link>}
             </div>

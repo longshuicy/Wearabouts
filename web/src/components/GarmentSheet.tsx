@@ -4,6 +4,7 @@ import { ColourEditor } from "./ColourEditor";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { GarmentArt } from "./FlatLay";
 import { LookOptions } from "./LookOptions";
+import { LooksLink } from "./LooksLink";
 import { ExpandIcon } from "./Icons";
 import { ImageViewer } from "./ImageViewer";
 import { Sheet } from "./Sheet";
@@ -236,6 +237,7 @@ export function GarmentSheet({ garment, config, onClose }: { garment: Garment; c
             }}
           />
           <button className="pill pill-sm" onClick={relabel} disabled={busy || working || locked || !g.image}>Ask the AI again</button>
+          <LooksLink g={g} className="looks-link" />
         </div>
       </div>
 

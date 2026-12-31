@@ -8,10 +8,12 @@ import { useUnits } from "../components/WeatherLine";
 import { useWardrobe, type Wardrobe } from "../data/WardrobeProvider";
 import type { Outfit } from "../data/types";
 import { capitalize } from "../lib/dates";
+import { matcher } from "../lib/search";
 import { deg, tempSpan } from "../lib/units";
 import { occasionLabel } from "../planner/planner";
 
-const FACETS = ["occasion", "temperature", "weather", "palette", "style", "comfort", "effort", "made", "garment"] as const;
+const FACETS = ["occasion", "palette", "temperature", "weather", "style", "comfort", "effort", "made", "garment"] as const;
+const LISTED = FACETS.filter((f) => f !== "garment"); // one piece is found with the search, or a link from it
 type Facet = (typeof FACETS)[number];
 type Sel = string[]; // "facet:value"
 
@@ -27,11 +29,14 @@ export default function Lookbook() {
 
   // Filters live in the URL, so "See similar" links and the back button just work.
   const sel: Sel = params.getAll("f");
-  const setSel = (next: Sel) => {
+  const search = params.get("q") ?? "";
+  const show = (next: Sel, q: string) => {
     const p = new URLSearchParams();
     next.forEach((k) => p.append("f", k));
+    if (q) p.set("q", q);
     setParams(p, { replace: true });
   };
+  const setSel = (next: Sel) => show(next, search);
 
   const values = useMemo(() => (data ? facetValues(data) : null), [data]);
   if (!data?.config || !values) return <p className="page loading">Opening the lookbook…</p>;
@@ -54,26 +59,31 @@ export default function Lookbook() {
       const picked = s.filter((k) => k.startsWith(f + ":")).map((k) => split(k)[1]);
       return picked.length === 0 || picked.some((v) => values.of(o, f).includes(v));
     });
-  const results = data.outfits.filter((o) => matches(o, sel));
+  // The same search as in the Wardrobe: looks with a piece that has all the words. Every count below follows it.
+  const found = new Set(data.garments.filter(matcher(search)).map((g) => g.id));
+  const outfits = search.trim() ? data.outfits.filter((o) => o.garments.some((id) => found.has(id))) : data.outfits;
+  const results = outfits.filter((o) => matches(o, sel));
 
   const toggle = (k: string) => {
     setSel(sel.includes(k) ? sel.filter((x) => x !== k) : [...sel, k]);
   };
-  const clearAll = () => setSel([]);
+  const clearAll = () => show([], "");
 
-  const groups = FACETS.map((f) => {
+  // Every value your looks have stays in its place; one that would show nothing now is dimmed.
+  const groups = LISTED.map((f) => {
     const without = sel.filter((k) => !k.startsWith(f + ":"));
     const opts = values.all[f]
-      .map((v) => ({ v, k: keyOf(f, v), count: data.outfits.filter((o) => values.of(o, f).includes(v) && matches(o, without)).length }))
-      .filter((x) => x.count > 0 || sel.includes(x.k));
+      .filter((v) => sel.includes(keyOf(f, v)) || data.outfits.some((o) => values.of(o, f).includes(v)))
+      .map((v) => ({ v, k: keyOf(f, v), count: outfits.filter((o) => values.of(o, f).includes(v) && matches(o, without)).length }));
     return { f, opts };
   }).filter((g) => g.opts.length > 0);
 
   // When nothing matches, say which single filter is in the way.
   let why = "";
-  if (results.length === 0 && sel.length) {
+  if (search.trim() && outfits.length === 0) why = `No look has a piece that matches “${search.trim()}”.`;
+  else if (results.length === 0 && sel.length) {
     const best = sel
-      .map((k) => ({ k, n: data.outfits.filter((o) => matches(o, sel.filter((x) => x !== k))).length }))
+      .map((k) => ({ k, n: outfits.filter((o) => matches(o, sel.filter((x) => x !== k))).length }))
       .sort((a, b) => b.n - a.n)[0];
     why = best.n
       ? `Nothing fits all of these at once. Removing “${label(...split(best.k))}” would show ${best.n} ${best.n === 1 ? "look" : "looks"}.`
@@ -90,7 +100,7 @@ export default function Lookbook() {
             {opts.map(({ v, k, count }) => {
               const on = sel.includes(k);
               return (
-                <button key={k} className={`pill ${on ? "is-on" : ""}`} aria-pressed={on} onClick={() => toggle(k)}>
+                <button key={k} className={`pill ${on ? "is-on" : ""}`} aria-pressed={on} disabled={!count && !on} onClick={() => toggle(k)}>
                   {label(f, v)} <span className="count">({count})</span>
                 </button>
               );
@@ -123,6 +133,7 @@ export default function Lookbook() {
         </aside>
 
         <div className="stack-16">
+          <input className="field search" type="search" aria-label="Search looks by piece" placeholder="Search by piece, e.g. black wool or summer dress" value={search} onChange={(e) => show(sel, e.target.value)} />
           <div className="mobile-only">
             <button className="pill pill-outline" onClick={() => setSheet(true)}>
               <FilterIcon /> Filters{sel.length ? ` · ${sel.length}` : ""}
@@ -193,7 +204,7 @@ function facetValues(data: Wardrobe) {
     comfort: cfg.facets.comfort ?? [],
     effort: cfg.facets.effort ?? [],
     made: ["you"],
-    garment: data.garments.map((g) => g.id),
+    garment: [],
   };
   return { all: vocab, of };
 }

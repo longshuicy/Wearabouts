@@ -1,8 +1,9 @@
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { BuildBanner } from "../components/BuildBanner";
 import { FlatLay } from "../components/FlatLay";
 import { ShuffleIcon } from "../components/Icons";
+import { LooksLink } from "../components/LooksLink";
 import { Notices } from "../components/Notice";
 import { Sheet } from "../components/Sheet";
 import { WearLimits } from "../components/WearLimits";
@@ -188,7 +189,7 @@ function DayCard({ day, config }: { day: PlannedDay; config: AppConfig }) {
         {o && (
           <Link className="serif day-name" to={`/day/${day.date}`}>{o.name}</Link>
         )}
-        {o && <span className="muted tiny">{pieces.map((g) => g.name).join(" · ")}</span>}
+        {o && <span className="muted tiny">{pieces.map((g, i) => <Fragment key={g.id}>{i > 0 && " · "}<LooksLink g={g} className="piece-link">{g.name}</LooksLink></Fragment>)}</span>}
         {day.compromise && <span className="compromise tiny">{day.compromise}</span>}
       </div>
       {!day.past && (o || canSwap) && (

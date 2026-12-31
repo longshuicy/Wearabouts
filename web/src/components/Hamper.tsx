@@ -6,6 +6,7 @@ import { hamper, laundryRules, notWorn, pileOf, washPieces, withWears, type Pile
 import { useWornDays } from "../planner/usePlan";
 import { useStore } from "../store/store";
 import { GarmentArt, silhouette } from "./FlatLay";
+import { LooksLink } from "./LooksLink";
 
 const PILES: [Pile, string][] = [["darks", "Darks"], ["lights", "Lights"], ["colours", "Colours"]];
 const plural = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
@@ -71,7 +72,7 @@ export function Hamper({ config: defaults }: { config: AppConfig }) {
               <ul className="wear-rack">
                 {[...again].sort((a, b) => a.left - b.left).map(({ id, left, of }) => (
                   <li key={id} title={garments.get(id)!.name}>
-                    <span className="hamper-tile"><GarmentArt g={garments.get(id)!} small /></span>
+                    <LooksLink g={garments.get(id)!}><span className="hamper-tile"><GarmentArt g={garments.get(id)!} small /></span></LooksLink>
                     <span className="sr-only">{garments.get(id)!.name}, {plural(left, "wear")} left</span>
                     <span className="wear-dots" aria-hidden="true">{of > 5 ? <small>{left} left</small> : "●".repeat(left) + "○".repeat(of - left)}</span>
                   </li>
@@ -116,7 +117,7 @@ export function Hamper({ config: defaults }: { config: AppConfig }) {
                   </div>
                   {open && last && (
                     <div className="row-between wrap load-picked">
-                      <span className="small-body">{open.name} <span className="muted">· {shortDay(last)}</span></span>
+                      <span className="small-body">{open.name} <span className="muted">· {shortDay(last)}</span> <LooksLink g={open} className="looks-link" /></span>
                       <button className="text-btn" onClick={() => save(notWorn(state.wash, open.id, last), `${open.name} taken out.`)}>Didn’t wear it</button>
                     </div>
                   )}
