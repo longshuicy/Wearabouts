@@ -89,6 +89,9 @@ Built in the browser (`planner.ts`) for this week and the next, Monday first, we
 - Each day needs a look for its occasion and its "feels like" temperature between 8:00 and 20:00.
 - A piece appears at most `weekly_limit` times a week; see below.
 - Locked and picked days are fixed; the rest are planned around them.
+- A skipped day gets no look and uses up no piece, and nothing goes in the hamper. A look locked or picked there comes back when the day is planned again; choosing a look or an occasion for it also plans it again.
+- Clicking a day opens one editor (`DaySheet.tsx`): skip it, or change its occasion for that date or for that weekday every week.
+- "Special date" is a calendar (`SpecialDates.tsx`) to mark any day to come. Marked days are highlighted on the Week page and listed in the routine editor. They keep their occasion when the routine changes, until they are removed. A look chosen for the day before it was special is set aside (`setAside`) and comes back then.
 - If nothing fits, the temperature or occasion is relaxed and the day says so. Otherwise it stays open, with the reason.
 
 ### Wear limit

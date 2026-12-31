@@ -5,7 +5,7 @@ import type { AppConfig, Garment, Outfit } from "../data/types";
 import { addDays, capitalize, isWeekend, longWeekday, mondayOf, nextDays, weekdayOf, type Weekday } from "../lib/dates";
 import type { DayWeather } from "../weather/openMeteo";
 
-export type DayStatus = "locked" | "picked" | "planned" | "empty";
+export type DayStatus = "locked" | "picked" | "planned" | "empty" | "skipped";
 
 export interface PlannedDay {
   date: string;
@@ -43,6 +43,8 @@ export interface PlanInput {
   special: Record<string, string>;
   locks: Record<string, string>;
   picks: Record<string, string>;
+  /** days that need no outfit: they get none, and use up nothing */
+  skipped: string[];
   /** the look each passed day had */
   shown: Record<string, string>;
   favourites: string[];
@@ -199,6 +201,15 @@ export function occasionLabel(config: AppConfig, occasion: string) {
   return config.occasions.find((o) => o.id === occasion)?.label ?? capitalize(occasion.replace(/-/g, " "));
 }
 
+/** Fits a small cell */
+const SHORT: Record<string, string> = {
+  workday: "Work", presentation: "Present", conference: "Conf", wfh: "WFH", "work-to-dinner": "Work+",
+  active: "Active", travel: "Travel", friends: "Friends", "date-night": "Date", neighborhood: "Local",
+  errands: "Errands", home: "Home", lounge: "Lounge", "low-energy": "Rest",
+};
+
+export const shortOccasion = (occasion: string) => SHORT[occasion] ?? capitalize(occasion);
+
 function emptyReason(date: string, occasion: string, input: PlanInput, rules: WearRules, events: Events): string {
   const w = input.weather(date);
   if (!input.outfits.some((o) => o.complete !== false && occasionFit(o, occasion, input.config) < 2))
@@ -235,7 +246,9 @@ export function plan(input: PlanInput): Plan {
   const rules = new WearRules(input);
   const byId = new Map(input.outfits.map((o) => [o.id, o]));
   const occasionOf = (d: string) => input.special[d] ?? input.routine[weekdayOf(d)] ?? "workday";
+  const skipped = new Set(input.skipped);
   const fixedFor = (d: string): Outfit | null => {
+    if (skipped.has(d)) return null;
     const id = input.locks[d] ?? input.picks[d] ?? (d < input.today ? input.shown[d] : undefined);
     return id ? (byId.get(id) ?? null) : null;
   };
@@ -254,6 +267,10 @@ export function plan(input: PlanInput): Plan {
     for (const b of beams) {
       if (fixed) {
         next.push({ chosen: [...b.chosen, { outfit: fixed, fit: null }], score: b.score, events: b.events });
+        continue;
+      }
+      if (skipped.has(d)) {
+        next.push({ ...b, chosen: [...b.chosen, { outfit: null, fit: null }] });
         continue;
       }
       const ranked = rankFor(d, occasionOf(d), input, b.events).slice(0, BRANCH);
@@ -278,11 +295,11 @@ export function plan(input: PlanInput): Plan {
       occasion,
       weather: input.weather(d),
       outfit,
-      status: fixedFor(d) && input.locks[d] ? "locked" : fixedFor(d) && input.picks[d] ? "picked" : outfit ? "planned" : "empty",
+      status: skipped.has(d) ? "skipped" : fixedFor(d) && input.locks[d] ? "locked" : fixedFor(d) && input.picks[d] ? "picked" : outfit ? "planned" : "empty",
       compromise: f?.compromise ?? null,
       past: d < input.today,
-      reason: outfit ? null : d < input.today ? "This day has passed." : emptyReason(d, occasion, input, rules, others),
-      ranked: rankFor(d, occasion, input, others).map((r) => r.outfit),
+      reason: outfit || skipped.has(d) ? null : d < input.today ? "This day has passed." : emptyReason(d, occasion, input, rules, others),
+      ranked: skipped.has(d) ? [] : rankFor(d, occasion, input, others).map((r) => r.outfit),
     };
   });
 

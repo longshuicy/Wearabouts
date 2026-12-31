@@ -82,11 +82,12 @@ def outfit_dict(o: Outfit) -> dict:
 
 def kept_by_user(session: Session) -> set[str]:
     """Looks starting over must keep: ones made by hand, favourites, and those locked or picked for
-    a day to come."""
+    a day to come, or set aside while that day is special."""
     row = session.get(PlannerState, 1)
     state = row.state if row else {}
     since = (utcnow() - timedelta(days=1)).date().isoformat()  # the user's today may be yesterday in UTC
-    days = {**(state.get("picks") or {}), **{f"{d} ": o for d, o in (state.get("locks") or {}).items()}}
+    days = {**(state.get("picks") or {}), **{f"{d} ": o for d, o in (state.get("locks") or {}).items()},
+            **{f"{d}  ": x["outfit"] for d, x in (state.get("setAside") or {}).items()}}
     return {o.id for o in handmade_rows(session)} | set(state.get("favourites") or []) | {o for d, o in days.items() if d.strip() >= since}
 
 

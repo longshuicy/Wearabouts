@@ -16,6 +16,10 @@ export interface UserState {
   locks: Record<string, string>;
   /** date → outfit the user picked (swap, day view, "add to day") but didn't lock */
   picks: Record<string, string>;
+  /** dates that need no outfit. What was locked or picked there is kept, for when the day is planned again */
+  skipped: string[];
+  /** special date → the look chosen there before it was special, which comes back when the date is removed */
+  setAside: Record<string, { outfit: string; locked: boolean }>;
   /** weekday → occasion id; null = use config default */
   routine: Partial<Record<Weekday, string>> | null;
   /** one-off occasion for a date */
@@ -35,12 +39,14 @@ export interface UserState {
   wash: WashLog;
 }
 
-const EMPTY: UserState = { version: 2, locks: {}, picks: {}, routine: null, special: {}, favourites: [], seed: 0, seeds: {}, units: null, weekend: false, laundry: {}, wash: { washed: {}, unworn: {} } };
+const EMPTY: UserState = { version: 2, locks: {}, picks: {}, skipped: [], setAside: {}, routine: null, special: {}, favourites: [], seed: 0, seeds: {}, units: null, weekend: false, laundry: {}, wash: { washed: {}, unworn: {} } };
 
 type Action =
   | { type: "pick"; date: string; outfit: string }
   | { type: "lock"; date: string; outfit: string }
   | { type: "unlock"; date: string }
+  | { type: "skip"; date: string }
+  | { type: "unskip"; date: string }
   | { type: "shuffle"; week: string; dates: string[] }
   | { type: "setRoutine"; routine: Partial<Record<Weekday, string>> }
   | { type: "special"; date: string; occasion: string | null }
@@ -59,17 +65,24 @@ const without = <T,>(rec: Record<string, T>, key: string) => {
   return next;
 };
 
+/** Choosing something for a skipped day plans it again. */
+const unskip = (s: UserState, date: string) => s.skipped.filter((d) => d !== date);
+
 /** Choosing something for a Saturday or Sunday brings the weekend into the plan, so it isn't hidden. */
 const withDay = (s: UserState, date: string) => s.weekend || isWeekend(date);
 
 function reducer(s: UserState, a: Action): UserState {
   switch (a.type) {
     case "pick":
-      return { ...s, picks: { ...s.picks, [a.date]: a.outfit }, locks: without(s.locks, a.date), weekend: withDay(s, a.date) };
+      return { ...s, picks: { ...s.picks, [a.date]: a.outfit }, locks: without(s.locks, a.date), skipped: unskip(s, a.date), weekend: withDay(s, a.date) };
     case "lock":
-      return { ...s, locks: { ...s.locks, [a.date]: a.outfit }, picks: without(s.picks, a.date), weekend: withDay(s, a.date) };
+      return { ...s, locks: { ...s.locks, [a.date]: a.outfit }, picks: without(s.picks, a.date), skipped: unskip(s, a.date), weekend: withDay(s, a.date) };
     case "unlock":
       return { ...s, locks: without(s.locks, a.date) };
+    case "skip":
+      return { ...s, skipped: [...unskip(s, a.date), a.date] };
+    case "unskip":
+      return { ...s, skipped: unskip(s, a.date) };
     case "shuffle": {
       const picks = { ...s.picks };
       a.dates.forEach((d) => delete picks[d]);
@@ -78,10 +91,18 @@ function reducer(s: UserState, a: Action): UserState {
     case "setRoutine":
       return { ...s, routine: a.routine };
     case "special": {
-      // A new occasion invalidates whatever was chosen for the old one.
+      // A new occasion invalidates whatever was chosen for the old one. What was chosen before the day
+      // became special is set aside, and comes back when it no longer is.
       const special = a.occasion ? { ...s.special, [a.date]: a.occasion } : without(s.special, a.date);
+      const chosen = s.locks[a.date] ?? s.picks[a.date];
+      const back = a.occasion ? undefined : s.setAside[a.date];
+      const picks = without(s.picks, a.date);
+      const locks = without(s.locks, a.date);
+      if (back) (back.locked ? locks : picks)[a.date] = back.outfit;
       return {
-        ...s, special, picks: without(s.picks, a.date), locks: without(s.locks, a.date),
+        ...s, special, picks, locks,
+        setAside: !a.occasion ? without(s.setAside, a.date)
+          : chosen && !s.special[a.date] ? { ...s.setAside, [a.date]: { outfit: chosen, locked: !!s.locks[a.date] } } : s.setAside, skipped: unskip(s, a.date),
         weekend: a.occasion ? withDay(s, a.date) : s.weekend,
       };
     }
@@ -93,11 +114,13 @@ function reducer(s: UserState, a: Action): UserState {
     case "replaceLook": { // the new look takes over the old one's days and favourite mark
       const swap = (o: string) => (o === a.outfit ? a.by : o);
       const all = (rec: Record<string, string>) => Object.fromEntries(Object.entries(rec).map(([d, o]) => [d, swap(o)]));
-      return { ...s, locks: all(s.locks), picks: all(s.picks), favourites: s.favourites.map(swap) };
+      const setAside = Object.fromEntries(Object.entries(s.setAside).map(([d, x]) => [d, { ...x, outfit: swap(x.outfit) }]));
+      return { ...s, locks: all(s.locks), picks: all(s.picks), setAside, favourites: s.favourites.map(swap) };
     }
     case "forget": { // the look was deleted
       const rest = (rec: Record<string, string>) => Object.fromEntries(Object.entries(rec).filter(([, o]) => o !== a.outfit));
-      return { ...s, locks: rest(s.locks), picks: rest(s.picks), favourites: s.favourites.filter((f) => f !== a.outfit) };
+      const setAside = Object.fromEntries(Object.entries(s.setAside).filter(([, x]) => x.outfit !== a.outfit));
+      return { ...s, locks: rest(s.locks), picks: rest(s.picks), setAside, favourites: s.favourites.filter((f) => f !== a.outfit) };
     }
     case "units":
       return { ...s, units: a.units };
