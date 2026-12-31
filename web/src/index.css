@@ -191,13 +191,6 @@ select {
 .sheet-title { margin: 0; font-weight: 600; font-size: 26px; }
 .sheet-body { display: flex; flex-direction: column; gap: 14px; }
 .sheet-cta { position: sticky; bottom: 0; }
-.option-list { display: flex; flex-direction: column; }
-.option {
-  min-height: 60px; display: flex; justify-content: space-between; align-items: center; gap: 12px;
-  border: none; border-top: 1px solid var(--hairline); background: none; padding: 8px 0; text-align: left;
-}
-.option-name { font-size: 20px; font-weight: 600; }
-.option-mark { font-size: 12px; font-weight: 600; color: var(--accent); }
 .form-rows { display: flex; flex-direction: column; }
 .form-row { display: grid; grid-template-columns: 96px 1fr auto; gap: 10px; align-items: center; padding: 6px 0; border-top: 1px solid var(--hairline); font-size: 14px; }
 .form-row:has(> select:last-child) { grid-template-columns: 96px 1fr; }
@@ -218,11 +211,28 @@ select {
 .empty-title { font-size: 28px; font-weight: 600; margin: 0; }
 
 /* ---------- Week ---------- */
+.cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.cal-month { font-size: 20px; font-weight: 600; }
+.cal-head { font-size: 11px; font-weight: 600; color: var(--muted); text-align: center; }
+.cal-day { min-height: 44px; padding: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; border: 1px solid var(--hairline); border-radius: 4px; background: var(--surface); color: inherit; font-size: 14px; cursor: pointer; }
+.cal-day:disabled { opacity: 0.4; cursor: default; }
+.cal-day.is-today { border-color: var(--text); font-weight: 600; }
+.cal-day.is-special { background: var(--accent); border-color: var(--accent); color: var(--on-dark); }
+.cal-day[aria-pressed="true"] { outline: 2px solid var(--text); outline-offset: 1px; }
+.cal-mark { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10px; font-weight: 600; }
+.form-row.has-special { grid-template-columns: 96px 1fr; }
+.special-note { grid-column: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+.special-note button { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 10px; border: none; border-radius: 2px; background: var(--accent); color: var(--on-dark); font-size: 12px; cursor: pointer; }
+.special-box { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 14px; border: 1px solid var(--accent); border-radius: 4px; }
+.special-box p { margin: 0; }
+.special-name { font-size: 24px; font-weight: 600; }
 .routine { display: flex; flex-direction: column; gap: 10px; }
 .routine-grid { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; text-align: center; }
-.routine-cell { display: flex; flex-direction: column; gap: 4px; align-items: center; }
+.routine-cell { display: flex; flex-direction: column; gap: 4px; align-items: center; min-width: 0; min-height: 44px; padding: 0; border: none; background: none; color: inherit; cursor: pointer; }
 .routine-day { font-size: 11px; font-weight: 600; color: var(--muted); }
 .routine-occ { width: 100%; padding: 6px 0; border-radius: 2px; background: var(--hairline); font-size: 10px; font-weight: 600; letter-spacing: 0.02em; overflow: hidden; text-overflow: ellipsis; }
+.routine-occ.is-skipped { background: none; box-shadow: inset 0 0 0 1px var(--dash); color: var(--muted); }
+.routine-occ.is-special { background: var(--accent); color: var(--on-dark); }
 .routine-occ.is-work { background: var(--text); color: var(--on-dark); }
 .week-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; }
 .week-bar > .text-btn { margin-left: auto; padding-right: 0; align-items: center; }
@@ -239,13 +249,11 @@ select {
 .day-actions { grid-area: actions; display: flex; gap: 6px; margin-top: 6px; }
 .day-date { font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; font-weight: 600; }
 .occasion-small { font-style: italic; font-size: 15px; color: var(--muted); }
-.occasion-select {
-  align-self: flex-start; flex-shrink: 0; min-height: 30px; padding: 0 18px 0 0; border: none; border-radius: 2px;
-  background-color: transparent; background-position: right 2px center; background-size: 10px; cursor: pointer;
-}
-.occasion-select:hover { color: var(--text); text-decoration: underline; text-underline-offset: 3px; }
-.occasion-select option { font: 14px var(--sans); }
-@media (max-width: 899px) { .occasion-select { min-height: 44px; } }
+.occasion-btn { align-self: flex-start; max-width: 100%; min-height: 30px; padding: 0; border: none; background: none; text-align: left; text-decoration: underline dotted; text-underline-offset: 4px; cursor: pointer; }
+.occasion-btn.is-special { text-decoration: none; }
+.occasion-btn.is-special span { padding: 3px 9px; border-radius: 2px; background: var(--accent); color: var(--on-dark); }
+.occasion-btn:hover { color: var(--text); text-decoration-style: solid; }
+@media (max-width: 899px) { .occasion-btn { min-height: 44px; } }
 .day-name { font-weight: 600; font-size: 21px; line-height: 1.05; text-decoration: none; }
 .day-reason { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 8px; text-align: center; font-size: 11px; line-height: 1.35; color: var(--muted); background: var(--surface); }
 .compromise { color: var(--notice-icon); }
@@ -253,10 +261,10 @@ select {
 .day-locked, .day-picked { background: var(--surface); border: 1px solid var(--accent); }
 .day-planned { border: 1.5px dashed var(--dash); }
 .day-planned .day-lay { opacity: 0.88; }
-.day-empty { border: 1.5px dashed var(--dash); }
+.day-empty, .day-skipped { border: 1.5px dashed var(--dash); }
 .day-past { opacity: 0.55; }
 .tag-locked, .tag-picked { color: var(--accent); border: 1px solid var(--accent); }
-.tag-planned, .tag-empty { color: var(--muted); border: 1px dashed var(--dash); }
+.tag-planned, .tag-empty, .tag-skipped { color: var(--muted); border: 1px dashed var(--dash); }
 
 /* ---------- Lookbook ---------- */
 .lookbook-layout { display: block; }
@@ -313,6 +321,7 @@ button.garment-row { width: 100%; border-width: 1px 0 0; border-style: solid; bo
 .pill-check { border-color: var(--accent-fill); font-weight: 600; }
 .search { flex: 1 1 260px; width: auto; }
 .view-switch { display: flex; border: 1px solid var(--border); border-radius: 22px; overflow: hidden; background: var(--surface); }
+.day-scope button { flex: 1; }
 .view-switch button { min-height: 42px; padding: 0 14px; border: none; background: none; font-size: 13px; }
 .view-switch button[aria-pressed="true"] { background: var(--text); color: var(--on-dark); font-weight: 600; }
 .page-tabs .count { font-weight: 400; }

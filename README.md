@@ -9,7 +9,7 @@ It runs on your own computer, for one user. Photos are cut out locally; AI steps
 
 - **Wardrobe**: one photo per piece. The background is removed and AI fills in the labels; your corrections always win. Search, sort, or see everything at once.
 - **Looks**: AI composes outfits, and fixed rules check them (complete, right for the temperature, no odd pairings). Swap, add or remove pieces, or build a look yourself.
-- **Week and Day**: a plan for this week and the next from your routine and the forecast. Lock, swap or shuffle. A [wear limit](docs/architecture.md#wear-limit) keeps pieces from repeating too often.
+- **Week and Day**: a plan for this week and the next from your routine and the forecast. Lock, swap or shuffle, or skip a day that needs no outfit. Mark [special dates](docs/special-dates.md) on a calendar. A [wear limit](docs/architecture.md#wear-limit) keeps pieces from repeating too often.
 - **Lookbook**: filter looks by occasion, palette, temperature, style and more, or search for a piece. A piece links to its looks wherever it is listed.
 - **Analysis**: your style in detail, styles and brands for inspiration, what you use most and least, gaps, and what would be worth adding.
 - **Laundry**: a hamper that fills with what you wore, loads (sorted by colour if you like), and how long your clothes last in each kind of weather.
@@ -66,6 +66,7 @@ Back up that folder to keep your wardrobe.
 
 - [Architecture](docs/architecture.md)
 - [Design](docs/design.md)
+- [Skipped days and special dates](docs/special-dates.md)
 
 ## License
 

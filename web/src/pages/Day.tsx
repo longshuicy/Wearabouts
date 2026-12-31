@@ -1,13 +1,13 @@
 import { useState } from "react";
 import { Link, Navigate, useParams } from "react-router-dom";
+import { DaySheet } from "../components/DaySheet";
 import { Swatches } from "../components/FlatLay";
 import { BackIcon, CheckIcon } from "../components/Icons";
 import { LookView } from "../components/LookView";
-import { Sheet } from "../components/Sheet";
 import { WeatherLine } from "../components/WeatherLine";
 import { useWardrobe } from "../data/WardrobeProvider";
 import type { Outfit } from "../data/types";
-import { addDays, isWeekend, nextDays, shortDate, shortDay, todayKey, weekdayOf } from "../lib/dates";
+import { addDays, isWeekend, nextDays, shortDate, shortDay, todayKey } from "../lib/dates";
 import { occasionLabel } from "../planner/planner";
 import { usePlan, useThisMonday } from "../planner/usePlan";
 import { useStore } from "../store/store";
@@ -25,7 +25,7 @@ export default function Day() {
   const monday = useThisMonday();
   const nextWeek = date >= addDays(monday, 7);
   const plan = usePlan(nextWeek);
-  const { state, dispatch, routine } = useStore();
+  const { state, dispatch } = useStore();
   const [kicker, setKicker] = useState<Kicker>("The pick");
   const [hint, setHint] = useState<string | null>(null);
   const [sheet, setSheet] = useState(false);
@@ -39,6 +39,7 @@ export default function Day() {
   const next = dates[dates.indexOf(date) + 1];
   const outfit = day.outfit;
   const locked = day.status === "locked";
+  const skipped = day.status === "skipped";
   const isToday = date === todayKey();
 
   const choose = (o: Outfit | undefined, k: Kicker, none: string) => {
@@ -66,15 +67,6 @@ export default function Day() {
       "Nothing dressier fits this day. The Wardrobe Audit has ideas.",
     );
 
-  const routineOcc = routine[weekdayOf(date)];
-  const occasions = [...config.occasions].sort((a, b) => (a.id === routineOcc ? -1 : b.id === routineOcc ? 1 : 0));
-  const pickOccasion = (id: string) => {
-    dispatch({ type: "special", date, occasion: id === routineOcc ? null : id });
-    setKicker("The pick");
-    setHint(null);
-    setSheet(false);
-  };
-
   const status = day.past ? "This day has passed" : locked ? "Locked for this day" : (day.compromise ?? (day.status === "picked" ? "Your pick · the week plans around it" : "Fits the week"));
 
   return (
@@ -93,7 +85,9 @@ export default function Day() {
             <h1 className="serif occasion-title">{occasionLabel(config, day.occasion)}</h1>
             <span className="eyebrow">{isToday && "Today · "}{shortDate(date)}</span>
           </div>
-          {!day.past && <button className="text-btn" onClick={() => setSheet(true)}>Change occasion</button>}
+          {!day.past && !skipped && (
+            <button className="text-btn" onClick={() => setSheet(true)}>Change or skip</button>
+          )}
         </div>
         <WeatherLine w={day.weather} />
       </header>
@@ -134,6 +128,16 @@ export default function Day() {
             )}
           </div>}
         </LookView>
+      ) : skipped ? (
+        <div className="empty-state">
+          <p className="serif empty-title">{day.past ? "You skipped this day" : "Skipping this day"}</p>
+          <p className="body">No outfit needed. Nothing counts as worn, so the clothes are free for the rest of the week.</p>
+          {!day.past && (
+            <div className="row gap-8 wrap">
+              <button className="btn btn-outline" onClick={() => dispatch({ type: "unskip", date })}>Plan this day</button>
+            </div>
+          )}
+        </div>
       ) : (
         <div className="empty-state">
           <p className="serif empty-title">Nothing planned for this day</p>
@@ -147,23 +151,15 @@ export default function Day() {
       )}
 
       {sheet && (
-        <Sheet title={`What’s ${isToday ? "today" : shortDay(date)}?`} onClose={() => setSheet(false)}>
-          <div className="option-list">
-            {occasions.map((o) => {
-              const selected = o.id === day.occasion;
-              return (
-                <button key={o.id} className="option" onClick={() => pickOccasion(o.id)} aria-pressed={selected}>
-                  <span className="stack-2">
-                    <span className="serif option-name">{o.label}</span>
-                    {o.id === routineOcc && <span className="muted small">From your weekly routine</span>}
-                  </span>
-                  {selected && <span className="option-mark">Selected</span>}
-                </button>
-              );
-            })}
-          </div>
-          {state.special[date] && <p className="muted small">This day has a one-off occasion. Pick the routine one to go back.</p>}
-        </Sheet>
+        <DaySheet
+          day={day}
+          config={config}
+          onClose={() => {
+            setSheet(false);
+            setKicker("The pick");
+            setHint(null);
+          }}
+        />
       )}
     </div>
   );

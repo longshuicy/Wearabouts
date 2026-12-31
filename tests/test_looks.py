@@ -282,6 +282,8 @@ def test_starting_over_replaces_all_but_favourites_and_planned(env, fake_models)
 
     plan_state(c, favourites=[], locks={"2999-01-01": "fresh"})
     assert c.get("/api/looks/pending").json()["replaceable"] == 1
+    plan_state(c, setAside={"2999-01-01": {"outfit": "fresh", "locked": True}})  # comes back after a special day
+    assert c.get("/api/looks/pending").json()["replaceable"] == 1
 
 
 @pytest.mark.parametrize("answer", ["error", "nothing"])

@@ -38,7 +38,7 @@ export function useWearConflicts(): (date: string, outfit: Outfit) => WearConfli
     const today = todayKey();
     const gone = Object.entries(readJson<Record<string, string>>(SHOWN_KEY) ?? {}).filter(([d]) => d < today);
     const chosen = Object.fromEntries(
-      Object.entries({ ...Object.fromEntries(gone), ...state.picks, ...state.locks }).filter(([d]) => state.weekend || !isWeekend(d)));
+      Object.entries({ ...Object.fromEntries(gone), ...state.picks, ...state.locks }).filter(([d]) => (state.weekend || !isWeekend(d)) && !state.skipped.includes(d)));
     return wearConflicts(date, outfit, chosen, data.outfitById, data.garmentById, data.config);
   };
 }
@@ -67,6 +67,7 @@ export function usePlan(nextWeek = false): Plan | null {
         special: state.special,
         locks: state.locks,
         picks: state.picks,
+        skipped: state.skipped,
         shown,
         favourites: state.favourites,
         seed: state.seeds[start] ?? state.seed,
@@ -80,11 +81,13 @@ export function usePlan(nextWeek = false): Plan | null {
   useEffect(() => {
     if (!result || nextWeek || status === "loading") return;
     for (const d of result.days) if (d.date <= today && d.outfit) shown[d.date] = d.outfit.id;
+    for (const d of result.days) if (d.status === "skipped") delete shown[d.date]; // noted before it was skipped
     for (const date of Object.keys(shown)) if (date < monday) delete shown[date];
     writeJson(SHOWN_KEY, shown);
     const worn = readJson<Record<string, string[]>>(WORN_KEY) ?? {};
     // A day gone by keeps what was noted on the day; today's look can still change.
     for (const d of result.days) if (d.outfit && (d.date === today || (d.date < today && !worn[d.date]))) worn[d.date] = d.outfit.garments;
+    for (const d of result.days) if (d.status === "skipped") delete worn[d.date];
     for (const date of Object.keys(worn)) if (date < addDays(today, -WORN_DAYS)) delete worn[date];
     writeJson(WORN_KEY, worn);
   }, [result, nextWeek, status, today, monday, shown]);
@@ -92,7 +95,7 @@ export function usePlan(nextWeek = false): Plan | null {
 }
 
 /** The pieces worn on each day gone by, oldest first: the planned looks count as worn. Today's look
- * counts from tomorrow. A look locked or picked on any device comes before what this browser noted. */
+ * counts from tomorrow, a skipped day never. A look locked or picked on any device comes before what this browser noted. */
 export function useWornDays(): [string, string[]][] {
   const { data } = useWardrobe();
   const { state } = useStore();
@@ -106,6 +109,6 @@ export function useWornDays(): [string, string[]][] {
       const look = data?.outfitById.get(id);
       if (look && (state.weekend || !isWeekend(d))) days[d] = look.garments;
     }
-    return Object.entries(days).filter(([d]) => d < today && d >= addDays(today, -WORN_DAYS)).sort(([a], [b]) => a.localeCompare(b));
+    return Object.entries(days).filter(([d]) => !state.skipped.includes(d) && d < today && d >= addDays(today, -WORN_DAYS)).sort(([a], [b]) => a.localeCompare(b));
   }, [data, state, thisWeek]);
 }

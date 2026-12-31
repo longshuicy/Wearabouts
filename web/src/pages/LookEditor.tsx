@@ -101,7 +101,7 @@ function Editor({ data, config, base }: { data: Wardrobe; config: AppConfig; bas
   // The days this look is, or will be, on: a change counts towards the wear limit there.
   const days = [...new Set([
     ...(day ? [day] : []),
-    ...(mine || replace ? Object.entries({ ...state.picks, ...state.locks }).filter(([d, o]) => o === base!.id && d >= todayKey()).map(([d]) => d) : []),
+    ...(mine || replace ? Object.entries({ ...state.picks, ...state.locks }).filter(([d, o]) => o === base!.id && d >= todayKey() && !state.skipped.includes(d)).map(([d]) => d) : []),
   ])].sort();
   const candidate = { ...(base ?? { name, facets: {}, temp_c: [0, 0], palette: [], scores: { comfort: 0, style: 0, versatility: 0 }, note }), id: mine || replace ? base!.id : "new", garments: present } as Outfit;
   const over = [...new Map(days.flatMap((d) => conflictsOn(d, candidate).map((c) => [c.garment.id, c] as const))).values()];
