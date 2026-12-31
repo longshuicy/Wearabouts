@@ -124,11 +124,12 @@ function longestOf(g: Garment, a: number): number {
   }
 }
 /** The size of a small piece in a look, where some are drawn larger than life. Jewelry, to be seen, the smallest
- * the most: earrings of 4 cm as 12, a necklace of 24 as it is. Bags, so that none looks smaller than the shoes:
- * a crossbody the most, as its strap takes up much of the photo. Accessories under 30 cm: sunglasses of 15 as 23. */
+ * the most, as it has room in its column: earrings of 4 cm as 25, a necklace of 24 as 36. Bags, so that none looks
+ * smaller than the shoes: a crossbody the most, as its strap takes up much of the photo. Accessories under 30 cm:
+ * sunglasses of 15 as 23. */
 function drawnSize(g: Garment, a: number): number {
   const real = longestOf(g, a);
-  if (g.category === "jewelry") return 7 * real ** 0.39;
+  if (g.category === "jewelry") return 19 * real ** 0.2;
   if (g.category === "bag") return CROSSBODY.test(`${g.type ?? ""} ${g.subcategory} ${g.name}`) ? 44 : Math.max(32, real * 1.12);
   if (g.category === "accessory" && real < 30) return 30 * (real / 30) ** 0.4;
   return real;
