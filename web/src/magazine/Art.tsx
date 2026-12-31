@@ -53,7 +53,8 @@ export function piecePictures(items: Garment[], px?: number): (g: Garment) => Re
   return (g) => <Piece key={g.id} g={g} px={px} scale={scaleOf(g)} />;
 }
 
-export function PieceStrip({ items }: { items: Garment[] }) {
+/** Pieces in one row. least: as small as when there are this many. */
+export function PieceStrip({ items, least = 4 }: { items: Garment[]; least?: number }) {
   if (!items.length) return null;
-  return <div className="mag-strip">{items.map(piecePictures(items, 160))}</div>;
+  return <div className="mag-strip" style={{ gridTemplateColumns: `repeat(${Math.max(items.length, least)}, minmax(0, 1fr))` }}>{items.map(piecePictures(items, 320))}</div>;
 }

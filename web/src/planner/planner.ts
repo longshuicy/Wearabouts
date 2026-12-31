@@ -195,6 +195,14 @@ function rankFor(date: string, occasion: string, input: PlanInput, events: Event
     .sort((a, b) => a.fit.tier - b.fit.tier || b.fit.score - a.fit.score);
 }
 
+/** Any one look that suits the weather, whatever the occasion or the plan. When none does, the nearest there is. The same seed keeps its look while that still suits, so a newer forecast rarely changes it. */
+export function randomLook(outfits: Outfit[], w: DayWeather | undefined, seed: number): Outfit | undefined {
+  const whole = outfits.filter((o) => o.complete !== false);
+  const misses = (o: Outfit) => tempFit(o, w)[0] * 2 + Number(wetMiss(o, w)); // warmth matters more than rain
+  const draw = (o: Outfit) => hash(`${seed}:${o.id}`);
+  return (whole.length ? whole : [...outfits]).sort((a, b) => misses(a) - misses(b) || draw(a) - draw(b))[0];
+}
+
 // ---------------------------------------------------------------- reasons
 
 export function occasionLabel(config: AppConfig, occasion: string) {

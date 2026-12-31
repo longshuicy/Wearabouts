@@ -32,7 +32,7 @@ Cormorant Garamond for headings, Inter for everything else. Colours are variable
 
 - **Week, Day, Lookbook**: what to wear, and every look to choose from.
 - **Wardrobe**, in four tabs. Collection opens with every piece as a small picture, sized to fit the screen, with search, sort and category filters; "Large" shows names. "Select" picks several pieces and opens Build a look with them. Analysis answers one question at a time: your style, inspiration, how you use it, what's missing. Laundry opens with the hamper, a basket filled with the pieces that need a wash, and its loads; below, in short, how long your clothes last in each kind of weather, with rules you can change. New looks is where looks are built.
-- **Magazine**, opened from the Wardrobe page: the wardrobe on paper, shown as spreads. Each section opens with a full page; favorite looks get a page each. Always light, whatever the theme.
+- **Magazine**, opened from the Wardrobe page: the wardrobe on paper, shown as spreads. The cover is one look, picked at random from those that suit today's weather, large on soft green. Each section opens with a full page; favorite looks get a page each. Always light, whatever the theme.
 - **Settings**, in three tabs: AI models, Your style, Photos. Written rules stay folded until opened.
 
 A running or paused build shows on every Wardrobe tab. Otherwise the panel is only on the New looks tab, and a failed build leaves a dot there.

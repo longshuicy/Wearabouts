@@ -24,8 +24,8 @@ export function colorMix(garments: Garment[], top = 12): GarmentColor[] {
 }
 
 /** For sorting by main colour: round the colour wheel from red, then neutrals from light to dark. */
-export function colorOrder(g: Garment): number {
-  const hex = g.colors[0]?.hex;
+export const colorOrder = (g: Garment) => hexOrder(g.colors[0]?.hex);
+export function hexOrder(hex: string | undefined): number {
   if (!hex || !/^#[0-9a-f]{6}$/i.test(hex)) return 1000;
   const [r, gr, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
   const max = Math.max(r, gr, b), min = Math.min(r, gr, b), d = max - min;

@@ -1,11 +1,14 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { useWardrobe, type Wardrobe } from "../data/WardrobeProvider";
+import { todayKey } from "../lib/dates";
 import { readJson, writeJson } from "../lib/storage";
-import { Measuring, piecePictures } from "../magazine/Art";
-import { buildSections, coverPieces, favouriteLooks, SECTION_NAMES, type SectionId } from "../magazine/sections";
+import { Lay, Measuring } from "../magazine/Art";
+import { buildSections, favouriteLooks, piecesOf, SECTION_NAMES, type SectionId } from "../magazine/sections";
 import { PAPERS, pageWidth, useFonts, usePages, type Paper } from "../magazine/usePages";
+import { randomLook } from "../planner/planner";
 import { useStore } from "../store/store";
+import { useForecast } from "../weather/ForecastProvider";
 import "../magazine/magazine.css";
 
 const KEY = "wearabouts:magazine";
@@ -22,6 +25,7 @@ export default function Magazine() {
 
 function Issue({ data }: { data: Wardrobe }) {
   const { state, units } = useStore();
+  const { day, status } = useForecast();
   const [options, setOptions] = useState<Options>(() => ({ ...DEFAULTS, ...readJson<Partial<Options>>(KEY) }));
   const set = (change: Partial<Options>) => {
     const next = { ...options, ...change };
@@ -40,7 +44,7 @@ function Issue({ data }: { data: Wardrobe }) {
   const fonts = useFonts();
   const pages = usePages(sections, paper, measurer, fonts);
   const pictures = usePictures(issue, pages.length);
-  const ready = fonts && pictures.left === 0;
+  const ready = fonts && pictures.left === 0 && !(data.config && status === "loading"); // the forecast can change the cover
 
   const month = new Date().toLocaleDateString(undefined, { month: "long", year: "numeric" });
   useEffect(() => { // the browser offers the title as the file name
@@ -64,8 +68,10 @@ function Issue({ data }: { data: Wardrobe }) {
   const { width, height } = PAPERS[paper];
   const size = { "--mag-w": `${width}mm`, "--mag-h": `${height}mm`, "--mag-zoom": zoom } as CSSProperties;
   const firstPage = (id: SectionId) => pages.findIndex((p) => p.section.id === id) + 3; // after the cover and the contents
-  const cover = coverPieces(data);
-  const tile = tileSize(cover.length, width - 28, height - 108); // the room between the date and the cover lines, in mm
+  const [seed] = useState(Math.random); // another cover each time the magazine is opened
+  const today = todayKey();
+  const cover = useMemo(() => randomLook(data.outfits, day(today), seed), [data, today, day, seed]);
+  const title = cover?.name ?? (data.analysis?.style_dna.headline || "Everything you own");
 
   return (
     <div className="mag" style={size}>
@@ -125,30 +131,26 @@ function Issue({ data }: { data: Wardrobe }) {
         <Sheet className="mag-cover">
           <p className="mag-masthead">Wearabouts</p>
           <p className="mag-dateline"><span>{month}</span><span>The wardrobe issue</span></p>
-          <div className="mag-cover-art" style={{ "--tile": `${tile}mm` } as CSSProperties}>{cover.map(piecePictures(cover, Math.min(800, Math.round(tile * 11))))}</div>
-          <ul>{sections.slice(0, 4).map((s) => <li key={s.id}><strong>{s.title}</strong><span>{s.about}</span></li>)}</ul>
+          {cover && <Lay pieces={piecesOf(data, cover.garments)} label={cover.name} px={1500} />}
+          <div className="mag-cover-line">
+            <h2 className={title.length > 24 ? "is-long" : ""}>{title}</h2>
+            <span>{all.find((s) => s.id === "lookbook")?.about}</span>
+          </div>
         </Sheet>
         <Sheet className="mag-contents">
           <h2>Contents</h2>
           <ol>
-            {sections.map((s) => <li key={s.id}><b>{firstPage(s.id)}</b><div><strong>{s.title}</strong><span>{s.about}</span></div></li>)}
+            {sections.map((s) => <li key={s.id}><b>{firstPage(s.id)}</b><div><strong>{s.title}</strong><span>{s.about}</span></div>{!!s.art?.length && <Lay pieces={s.art} label="" />}</li>)}
           </ol>
         </Sheet>
         {pages.map((p, i) => (
-          <Sheet key={p.full?.key ?? p.rows![0].key} number={i + 3} title={p.section.title} className={p.full ? "mag-full" : "mag-body"}>
-            {p.full ? p.full.node : p.rows!.map((r) => <div key={r.key} className="mag-row">{r.node}</div>)}
+          <Sheet key={p.full?.key ?? p.rows![0].key} number={i + 3} title={p.section.title} className={p.full ? "mag-full" : `mag-body ${p.rows!.some((r) => r.grow) ? "" : "is-text"}`}>
+            {p.full ? p.full.node : p.rows!.map((r) => <div key={r.key} className={`mag-row ${r.grow ? "is-grow" : r.keep ? "is-head" : ""}`}>{r.node}</div>)}
           </Sheet>
         ))}
       </div>
     </div>
   );
-}
-
-/** The largest square, in mm, that fits this many times in the area. */
-function tileSize(count: number, width: number, height: number): number {
-  let columns = 1;
-  while (Math.ceil(count / columns) * (width / columns) > height) columns++;
-  return Math.floor((width / columns) * 100) / 100;
 }
 
 function Sheet({ number, title, className, children }: { number?: number; title?: string; className: string; children: ReactNode }) {

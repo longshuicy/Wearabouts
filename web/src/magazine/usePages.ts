@@ -35,6 +35,26 @@ export function useFonts(): boolean {
   return ready;
 }
 
+/** Splits rows into as few pages as they need, each about equally full, so no page is left half empty.
+ * A heading never ends a page. */
+function balance(rows: Row[], heights: Map<string, number>, room: number): Row[][] {
+  const best: { cost: number; from: number }[] = [{ cost: 0, from: 0 }]; // for the first n rows
+  for (let end = 1; end <= rows.length; end++) {
+    best[end] = { cost: Infinity, from: end - 1 };
+    if (end < rows.length && rows[end - 1].keep) continue;
+    let used = 0;
+    for (let from = end - 1; from >= 0; from--) {
+      used += heights.get(rows[from].key) ?? 0;
+      if (used > room && from < end - 1) break;
+      const cost = best[from].cost + 1000 + (Math.max(0, room - used) / room) ** 2; // 1000: fewer pages first
+      if (cost < best[end].cost) best[end] = { cost, from };
+    }
+  }
+  const pages: Row[][] = [];
+  for (let end = rows.length; end > 0; end = best[end].from) pages.unshift(rows.slice(best[end].from, end));
+  return pages;
+}
+
 /** Splits the sections into pages. The rows are drawn once in `measurer`, off screen, to learn their heights. */
 export function usePages(sections: Section[], paper: Paper, measurer: RefObject<HTMLDivElement | null>, fonts: boolean): Page[] {
   const [heights, setHeights] = useState<Map<string, number>>(new Map());
@@ -46,26 +66,9 @@ export function usePages(sections: Section[], paper: Paper, measurer: RefObject<
     setHeights((old) => (old.size === next.size && [...next].every(([k, h]) => old.get(k) === h) ? old : next));
   }, [sections, paper, fonts, measurer]);
 
-  const room = (PAPERS[paper].height - MARGIN.top - MARGIN.bottom) * PX;
+  const room = (PAPERS[paper].height - MARGIN.top - MARGIN.bottom) * PX - 1;
   return sections.flatMap((section) => {
-    const pages: Page[] = section.full.map((full) => ({ section, full }));
-    let rows: Row[] = [], used = 0;
-    section.rows.forEach((row, i) => {
-      // A heading needs room for what follows it too, so it never ends a page.
-      let need = 0;
-      for (let j = i; j < section.rows.length; j++) {
-        need += heights.get(section.rows[j].key) ?? 0;
-        if (!section.rows[j].keep) break;
-      }
-      if (rows.length && used + need > room) {
-        pages.push({ section, rows });
-        rows = [];
-        used = 0;
-      }
-      rows.push(row);
-      used += heights.get(row.key) ?? 0;
-    });
-    if (rows.length) pages.push({ section, rows });
-    return pages;
+    const full: Page[] = section.full.map((page) => ({ section, full: page }));
+    return [...full, ...balance(section.rows, heights, room).map((rows) => ({ section, rows }))];
   });
 }
