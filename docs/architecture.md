@@ -62,7 +62,7 @@ Any look can be deleted from its page. For an AI look, a running build has to fi
 
 You can build a look yourself, or swap, add and remove pieces in one (`LookEditor.tsx`). It is saved with `handmade: true`. Changing an AI look saves your own version and leaves the original, unless you tick "Replace the original look" (then your version takes over its days and favourite mark; not possible during a build); from a day's page, your version goes on that day.
 
-- The rules above only warn (`pipeline/handmade.py`, `POST /api/outfits/check`). The picker lists good matches first, then everything else with what is odd about it.
+- The rules above only warn (`pipeline/handmade.py`, `POST /api/outfits/check`). The editor also warns when another look has the same clothes and shoes; accessories, jewelry, bags and umbrellas don't count, as when the AI builds looks. The picker lists good matches first, then everything else with what is odd about it, and has the same search as the Wardrobe.
 - Builds, Start over and label corrections never change, hide or drop these looks, and you can save or delete them while a build runs. If you delete a piece, the look stays without it, unless it was the only piece.
 - Temperature, style and other tags are worked out from the pieces' labels each time. You set the name, occasions and note.
 - The week can suggest a handmade look like any other, but not while something is missing (such as shoes) or without an occasion.
@@ -71,7 +71,7 @@ You can build a look yourself, or swap, add and remove pieces in one (`LookEdito
 
 The analysis combines statistics with text from the model. Each purchase idea is tested by building looks with it, and dropped if it adds fewer than three. The model also writes a style profile (color, shape, fabric, dressiness and layering notes, plus combinations of pieces that work) and inspiration: styles to try with pieces you own, brands with a price level, and picture searches. Brands come from what the model knows and are not checked. Garment ids that don't exist are removed. If the model fails, the previous notes are kept.
 
-On the Wardrobe page, counts such as colors, styles and dressiness are worked out in the browser from the current labels, so they are right even when the notes are older.
+On the Wardrobe page, counts such as colors, styles and dressiness are worked out in the browser from the current labels, so they are right even when the notes are older. So are the lists of most and rarely used pieces and the gaps (`web/src/lib/usage.ts`, also used by the magazine): a new look counts at once, without AI. A piece is rarely used when it is in one look at most; an occasion, temperature or weather is a gap with fewer than three looks or 5% of them. The AI's note is shown when it has one for a listed piece or gap, without the sentences about the number of outfits if that number has changed. The style profile, inspiration and "Worth adding" change only when the analysis is updated.
 
 ## Magazine
 

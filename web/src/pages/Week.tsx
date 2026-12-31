@@ -3,7 +3,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { BuildBanner } from "../components/BuildBanner";
 import { DaySheet } from "../components/DaySheet";
 import { FlatLay } from "../components/FlatLay";
-import { CloseIcon, ShuffleIcon } from "../components/Icons";
+import { CloseIcon, LockIcon, ShuffleIcon, SwapIcon } from "../components/Icons";
 import { LooksLink } from "../components/LooksLink";
 import { Notices } from "../components/Notice";
 import { Sheet } from "../components/Sheet";
@@ -178,15 +178,18 @@ function DayCard({ day, config, onEdit }: { day: PlannedDay; config: AppConfig; 
       )}
       {!day.past && (o || canSwap) && (
         <div className="day-actions">
-          <button className="pill pill-sm" onClick={swap} disabled={locked || !canSwap}>
-            {o ? "Swap" : "Fill"}
+          <button className="pill pill-sm" onClick={swap} disabled={locked || !canSwap} aria-label={o ? "Swap for another look" : undefined}
+            data-tip={!o ? undefined : locked ? "Unlock to swap" : canSwap ? "Swap for another look" : "No other look fits"}>
+            {o ? <SwapIcon /> : "Fill"}
           </button>
           {o && (
             <button
-              className="pill pill-sm"
+              className={`pill pill-sm ${locked ? "is-on" : ""}`}
+              aria-label={locked ? "Unlock this look" : "Lock this look"}
+              data-tip={locked ? "Unlock" : "Lock this look"}
               onClick={() => dispatch(locked ? { type: "unlock", date: day.date } : { type: "lock", date: day.date, outfit: o.id })}
             >
-              {locked ? "Unlock" : "Lock"}
+              <LockIcon open={!locked} />
             </button>
           )}
         </div>

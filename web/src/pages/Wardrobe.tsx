@@ -5,7 +5,7 @@ import { useAiConfirm } from "../components/AiConfirm";
 import { EnhanceStopped } from "../components/EnhanceStopped";
 import { GarmentArt, tileScales } from "../components/FlatLay";
 import { GarmentSheet } from "../components/GarmentSheet";
-import { AiMark } from "../components/Icons";
+import { AiMark, CategoryIcon } from "../components/Icons";
 import { PauseButton } from "../components/PauseButton";
 import { TypePills } from "../components/TypePills";
 import { Overview } from "../components/Overview";
@@ -248,8 +248,8 @@ export default function Wardrobe() {
             </button>
           )}
           {cats.map((c) => (
-            <button key={c.id} className={`pill pill-sm ${shownCat === c.id ? "is-on" : ""}`} aria-pressed={shownCat === c.id} onClick={() => pick(c.id)}>
-              {c.many} <span className="count">({c.count})</span>
+            <button key={c.id} className={`pill pill-sm ${shownCat === c.id ? "is-on" : ""}`} aria-pressed={shownCat === c.id} aria-label={`${c.many} (${c.count})`} data-tip={c.id === "all" || shownCat === c.id ? undefined : c.many} onClick={() => pick(c.id)}>
+              {c.id !== "all" && <CategoryIcon category={c.id} />}{(c.id === "all" || shownCat === c.id) && c.many} <span className="count">({c.count})</span>
             </button>
           ))}
         </div>

@@ -1,3 +1,4 @@
+import type { Category } from "../data/types";
 import type { Sky } from "../weather/openMeteo";
 
 type P = { size?: number; className?: string };
@@ -93,6 +94,41 @@ export const PinIcon = ({ size = 14 }: P) => (
 export const HeartIcon = ({ size = 22, filled }: P & { filled?: boolean }) => (
   <svg {...base(size)} fill={filled ? "currentColor" : "none"}>
     <path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z" />
+  </svg>
+);
+
+export const SwapIcon = ({ size = 18 }: P) => (
+  <svg {...base(size)}>
+    <path d="M5 8.500h14M15.500 5l3.500 3.500-3.500 3.500M19 15.500H5M8.500 12L5 15.500 8.500 19" />
+  </svg>
+);
+export const MinusIcon = ({ size = 18 }: P) => (
+  <svg {...base(size)}>
+    <path d="M6 12h12" />
+  </svg>
+);
+export const LockIcon = ({ size = 18, open }: P & { open?: boolean }) => (
+  <svg {...base(size)}>
+    <rect x="5" y="10.500" width="14" height="10" rx="1.500" />
+    <path d={open ? "M8 10.500V7.500a4 4 0 0 1 7.700-1.500" : "M8 10.500V7.500a4 4 0 0 1 8 0v3"} />
+  </svg>
+);
+
+const CLOTHES: Record<Category, string> = {
+  top: "M8.500 4L4 6.500 2.500 11 6 12v8h12v-8l3.500-1L20 6.500 15.500 4a3.500 2.800 0 0 1-7 0z",
+  bottom: "M7 3.500h10l1.500 17h-4.500L12 10l-2 10.500H5.500zM6.800 6.500h10.400",
+  dress: "M9 3v3.500l1 4.500-5 9.500h14L14 11l1-4.500V3M9 5.500c1.200 1.600 4.800 1.600 6 0M10 11h4",
+  outerwear: "M9 3.500L5 6 3.500 17H7v3.500h10V17h3.500L19 6l-4-2.500-3 4zM12 7.500v13M7 17V10M17 17V10",
+  shoes: "M3 8v10h18v-2.500c0-2-1.500-2.700-3.500-3.200L14.500 11 12 7.500c-1.500 1.500-5 1.800-9 .5zM3 15.500h18M12 11.500l1.800-1.300",
+  accessory: "M2.500 9.500H8M15 9.500h6.500v5H15M8 14.500H2.500zM8 7.500h7v9H8zM11.500 12H18",
+  jewelry: "M12 9.500a5.700 5.700 0 1 0 0 11.400 5.700 5.700 0 0 0 0-11.400zM9 2.800h6l2 2.700-5 4-5-4zM7 5.500h10",
+  bag: "M5 9.500h14l1.500 11h-17zM8.500 12V8a3.500 3.500 0 0 1 7 0v4",
+  umbrella: "M3 12.500a9 9 0 0 1 18 0zM12 3.500V2M12 12.500V19a2 2 0 0 0 4 0",
+};
+/** A kind of clothes. Always next to its name, or with it as a tooltip. */
+export const CategoryIcon = ({ category, size = 20 }: P & { category: Category }) => (
+  <svg {...base(size)} strokeWidth={1.5}>
+    <path d={CLOTHES[category]} />
   </svg>
 );
 

@@ -6,6 +6,7 @@ import type { Outfit } from "../data/types";
 import { capitalize } from "../lib/dates";
 import { FlatLay, GarmentArt } from "./FlatLay";
 import { GarmentSheet } from "./GarmentSheet";
+import { CategoryIcon, MinusIcon, SwapIcon } from "./Icons";
 import { LooksLink } from "./LooksLink";
 
 /** One look, shown large: picture, name and note, its pieces (click one to edit its labels; swap, remove or add with the buttons) and
@@ -61,14 +62,15 @@ export function LookView({ outfit: o, kicker, heading: Heading = "h1", to, editT
               </div>
             </button>
             <LooksLink g={g} className="looks-link" />
-            {editTo && <Link className="pill pill-sm" to={`${editTo}swap=${encodeURIComponent(g.id)}`} aria-label={`Swap ${g.name}`}>Swap</Link>}
-            {editTo && <Link className="pill pill-sm pill-round" to={`${editTo}remove=${encodeURIComponent(g.id)}`} aria-label={`Remove ${g.name}`} title="Remove">−</Link>}
+            {editTo && <Link className="pill pill-round" data-tip="Swap" to={`${editTo}swap=${encodeURIComponent(g.id)}`} aria-label={`Swap ${g.name}`}><SwapIcon /></Link>}
+            {editTo && <Link className="pill pill-round" data-tip="Remove" to={`${editTo}remove=${encodeURIComponent(g.id)}`} aria-label={`Remove ${g.name}`}><MinusIcon /></Link>}
             </div>
           ))}
           {editTo && pieces.length < MAX_PIECES && (
             <div className="pill-row add-pieces" role="group" aria-label="Add a piece">
+              <span className="small muted">Add</span>
               {CATEGORIES.filter((c) => data.garments.some((g) => g.category === c.id)).map((c) => (
-                <Link key={c.id} className="pill pill-sm" to={`${editTo}add=${c.id}`}>+ {c.one}</Link>
+                <Link key={c.id} className="pill pill-round" data-tip={c.one} aria-label={`Add: ${c.one}`} to={`${editTo}add=${c.id}`}><CategoryIcon category={c.id} /></Link>
               ))}
             </div>
           )}

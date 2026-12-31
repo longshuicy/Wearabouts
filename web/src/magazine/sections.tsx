@@ -6,6 +6,7 @@ import { colorOrder } from "../lib/colors";
 import { capitalize } from "../lib/dates";
 import { laundryByWeather } from "../lib/laundry";
 import { wardrobeProfile } from "../lib/profile";
+import { usage, type PieceUse } from "../lib/usage";
 import { bandRange, deg, tempSpan, type Units } from "../lib/units";
 import { occasionLabel } from "../planner/planner";
 import { Lay, piecePictures, PieceStrip } from "./Art";
@@ -39,6 +40,8 @@ export interface Section {
 export interface Issue { data: Wardrobe; favourites: string[]; onlyFavourites: boolean; laundry: LaundryRules; units: Units }
 
 const many = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
+/** The magazine has no "Show all", so the least used pieces only. */
+const RARE_SHOWN = 8;
 const days = (n: number) => many(n, "day");
 /** Ids the AI sometimes leaves in a note: dropped in brackets, else the piece's name. */
 const tidy = (note: string, { garmentById }: Wardrobe) =>
@@ -75,7 +78,7 @@ function Opener({ title, intro, children, className = "" }: { title: string; int
 function Written({ data: { analysis: a } }: { data: Wardrobe }) {
   if (!a?.computed_at) return null;
   const date = new Date(a.computed_at).toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" });
-  return <p className="mag-small">{a.stale ? `Notes written ${date}. Your wardrobe or looks have changed since.` : `Notes written ${date}.`}</p>;
+  return <p className="mag-small">{a.stale ? `Notes written ${date}. Counts and lists are newer.` : `Notes written ${date}.`}</p>;
 }
 
 function style({ data }: Issue): Section | null {
@@ -270,41 +273,38 @@ function collection({ data }: Issue): Section | null {
 function review({ data }: Issue): Section | null {
   const a = data.analysis;
   if (!a) return null;
-  const uses = new Map<string, number>();
-  for (const o of data.outfits) for (const id of o.garments) uses.set(id, (uses.get(id) ?? 0) + 1);
+  const { uses, most, rare, gaps } = usage(data);
   const unused = data.garments.filter((g) => canBeInLook(g) && !isExtra(g) && !uses.get(g.id));
-  // Notes about pieces that are gone are dropped.
-  const notes = (list: { garment: string; note: string }[], prefix: string) => {
-    const picture = piecePictures(piecesOf(data, list.map((n) => n.garment)));
-    return chunk(list.filter((n) => data.garmentById.has(n.garment)), 2).map((pair, i) => ({
+  const notes = (list: PieceUse[], prefix: string) => {
+    const picture = piecePictures(list.map((p) => p.g));
+    return chunk(list, 2).map((pair, i) => ({
       key: `${prefix}-${i}`,
       node: (
         <div className="mag-two">
-          {pair.map((n) => {
-            const g = data.garmentById.get(n.garment)!;
-            return <div key={g.id} className="mag-used">{picture(g)}<div><h4>{g.name}</h4><span>In {many(uses.get(g.id) ?? 0, "look")}</span><p>{tidy(n.note, data)}</p></div></div>;
-          })}
+          {pair.map(({ g, looks, note }) => (
+            <div key={g.id} className="mag-used">{picture(g)}<div><h4>{g.name}</h4><span>In {many(looks, "look")}</span>{note && <p>{tidy(note, data)}</p>}</div></div>
+          ))}
         </div>
       ),
     }));
   };
   const rows: Row[] = [];
   const add = (key: string, title: string, found: Row[], side?: string) => { if (found.length) rows.push(head(key, title, side), ...found); };
-  add("review-most", "Most used", notes(a.heavy_lifters, "review-lifter"));
-  add("review-least", "Ideas for rarely used pieces", notes(a.forgotten, "review-forgotten"));
+  add("review-most", "Most used", notes(most, "review-lifter"));
+  add("review-least", "Rarely used", notes(rare.slice(0, RARE_SHOWN), "review-forgotten"), many(rare.length, "piece"));
   add("review-unused", "Not in any look yet", chunk(unused, 10).map((ten, i) => ({ key: `review-unused-${i}`, node: <PieceStrip items={ten} /> })), many(unused.length, "piece"));
   add("review-same", "Similar pieces", chunk(a.redundant.filter((r) => piecesOf(data, r.garments).length > 1), 2).map((pair, i) => ({
     key: `review-same-${i}`,
     node: <div className="mag-two">{pair.map((r) => <div key={r.garments.join()} className="mag-note"><PieceStrip items={piecesOf(data, r.garments)} /><p>{tidy(r.note, data)}</p></div>)}</div>,
   })));
-  add("review-gaps", "Gaps", chunk(a.missing_links, 3).map((pair, i) => ({
+  add("review-gaps", "Gaps", chunk(gaps, 3).map((pair, i) => ({
     key: `review-gap-${i}`,
     node: (
       <div className="mag-three">
         {pair.map((m) => (
           <div key={m.facet + m.value} className="mag-note">
             <h4>{m.facet === "occasion" && data.config ? occasionLabel(data.config, m.value) : capitalize(m.value.replace(/-/g, " "))}</h4>
-            <span>{many(m.outfits, "look")}</span><p>{tidy(m.note, data)}</p>
+            <span>{many(m.looks, "look")}</span>{m.note && <p>{tidy(m.note, data)}</p>}
           </div>
         ))}
       </div>
@@ -312,13 +312,13 @@ function review({ data }: Issue): Section | null {
   })));
   if (!rows.length) return null;
   rows.push({ key: "review-written", node: <Written data={data} /> });
-  const star = a.heavy_lifters.find((h) => data.garmentById.has(h.garment));
-  const stars = piecesOf(data, a.heavy_lifters.map((h) => h.garment)).slice(0, 3);
+  const star = most.find((p) => p.note)?.note;
+  const stars = most.slice(0, 3).map((p) => p.g);
   return {
     id: "review", title: SECTION_NAMES.review, about: "What works hard, what rests, and what’s missing", rows,
     full: [{
       key: "review-open",
-      node: <Opener title={SECTION_NAMES.review} intro={star && `“${tidy(star.note, data)}”`} className="is-stars">{stars.map(piecePictures(stars, 800))}</Opener>,
+      node: <Opener title={SECTION_NAMES.review} intro={star && `“${tidy(star, data)}”`} className="is-stars">{stars.map(piecePictures(stars, 800))}</Opener>,
     }],
   };
 }

@@ -2,11 +2,11 @@ import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { FlatLay, GarmentArt } from "../components/FlatLay";
-import { BackIcon } from "../components/Icons";
+import { BackIcon, CategoryIcon, MinusIcon, SwapIcon } from "../components/Icons";
 import { PiecePicker, type PickFor } from "../components/PiecePicker";
 import { times } from "../components/WearLimits";
 import { useUnits } from "../components/WeatherLine";
-import { canBeInLook, CATEGORIES, MAX_PIECES } from "../data/categories";
+import { canBeInLook, CATEGORIES, MAX_PIECES, sameClothes } from "../data/categories";
 import { useBuild } from "../data/BuildProvider";
 import { useWardrobe, type Wardrobe } from "../data/WardrobeProvider";
 import type { AppConfig, Category, Garment, Outfit } from "../data/types";
@@ -114,9 +114,12 @@ function Editor({ data, config, base }: { data: Wardrobe; config: AppConfig; bas
   };
 
   const problems = present.length ? (check?.problems ?? []) : [];
-  const warned = problems.length > 0 || over.length > 0;
   const full = present.length >= MAX_PIECES;
   const changed = !base || present.join() !== base.garments.join() || (mine && (name !== base.name || note !== base.note || (chosen ?? []).join() !== (base.facets.occasion ?? []).join()));
+  // The look being changed or replaced is no duplicate of itself; one kept next to this version is.
+  // Not while saving: the new look is then in the lookbook just before this page closes.
+  const twins = changed && !saving ? sameClothes(present, data.outfits, data.garmentById).filter((o) => !((mine || replace) && o.id === base!.id)) : [];
+  const warned = problems.length > 0 || over.length > 0 || twins.length > 0;
 
   const pick = (g: Garment) => {
     const swap = picking?.swap?.id;
@@ -149,6 +152,9 @@ function Editor({ data, config, base }: { data: Wardrobe; config: AppConfig; bas
   const warnings = (
     <ul className="plain-list small">
       {problems.map((p) => <li key={p}>{capitalize(p)}</li>)}
+      {twins.map((o) => (
+        <li key={o.id}>Same clothes as <a href={`#/outfit/${o.id}`} target="_blank" rel="noreferrer"><strong>{o.name}</strong></a></li>
+      ))}
       {over.map((c) => (
         <li key={c.garment.id}><strong>{c.garment.name}</strong> would be worn {listDays(c.dates)}. Its limit is {times(c.limit)}.</li>
       ))}
@@ -188,13 +194,14 @@ function Editor({ data, config, base }: { data: Wardrobe; config: AppConfig; bas
               <div key={g.id} className="garment-row">
                 <div className="garment-thumb"><GarmentArt g={g} small /></div>
                 <span className="garment-name grow">{g.name}</span>
-                <button className="pill pill-sm" onClick={() => setPicking({ swap: g })} aria-label={`Swap ${g.name}`}>Swap</button>
-                <button className="pill pill-sm pill-round" onClick={() => setIds(present.filter((x) => x !== g.id))} aria-label={`Remove ${g.name}`} title="Remove">−</button>
+                <button className="pill pill-round" data-tip="Swap" onClick={() => setPicking({ swap: g })} aria-label={`Swap ${g.name}`}><SwapIcon /></button>
+                <button className="pill pill-round" data-tip="Remove" onClick={() => setIds(present.filter((x) => x !== g.id))} aria-label={`Remove ${g.name}`}><MinusIcon /></button>
               </div>
             ))}
             <div className="pill-row add-pieces" role="group" aria-label="Add a piece">
+              <span className="small muted">Add</span>
               {CATEGORIES.filter((c) => data.garments.some((g) => g.category === c.id)).map((c) => (
-                <button key={c.id} className="pill pill-sm" disabled={full} onClick={() => setPicking({ category: c.id })}>+ {c.one}</button>
+                <button key={c.id} className="pill pill-round" data-tip={c.one} aria-label={`Add: ${c.one}`} disabled={full} onClick={() => setPicking({ category: c.id })}><CategoryIcon category={c.id} /></button>
               ))}
             </div>
             {full && <p className="small muted">A look can have up to {MAX_PIECES} pieces.</p>}

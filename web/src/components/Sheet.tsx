@@ -2,7 +2,8 @@ import { useEffect, useRef, type ReactNode } from "react";
 import { CloseIcon } from "./Icons";
 
 // Bottom sheet on phones, centred dialog on wide screens. Escape and the scrim close it.
-export function Sheet({ title, onClose, children, actions }: { title: string; onClose: () => void; children: ReactNode; actions?: ReactNode }) {
+// large: more room, and the same height whatever is in it, for a list that is searched.
+export function Sheet({ title, onClose, children, actions, large = false }: { title: string; onClose: () => void; children: ReactNode; actions?: ReactNode; large?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   // The latest onClose, kept apart so that a parent re-rendering (the wardrobe refreshes every
   // two seconds while pieces are worked on) doesn't reopen the sheet and take the focus away.
@@ -26,7 +27,7 @@ export function Sheet({ title, onClose, children, actions }: { title: string; on
 
   return (
     <div className="scrim" onClick={onClose}>
-      <div ref={ref} className="sheet" role="dialog" aria-modal="true" aria-label={title} tabIndex={-1} onClick={(e) => e.stopPropagation()}>
+      <div ref={ref} className={`sheet ${large ? "is-large" : ""}`} role="dialog" aria-modal="true" aria-label={title} tabIndex={-1} onClick={(e) => e.stopPropagation()}>
         <div className="sheet-grip" aria-hidden="true" />
         <div className="sheet-head">
           <h2 className="serif sheet-title">{title}</h2>

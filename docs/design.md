@@ -10,6 +10,7 @@ A quiet fashion magazine about clothes you already own.
 - Say why when nothing fits.
 - Ask before anything that costs money or can't be undone.
 - Plain words, never a prompt to write.
+- Common actions (swap, lock, remove) and kinds of clothes are icons. Each has a tooltip (`data-tip`) and a name for screen readers; a chosen kind of clothes also shows its name.
 
 ## Pictures
 

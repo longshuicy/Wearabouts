@@ -3,7 +3,9 @@ import { CATEGORIES } from "../data/categories";
 import type { Category, Garment } from "../data/types";
 import type { LookCheck } from "../lib/api";
 import { capitalize } from "../lib/dates";
+import { matcher } from "../lib/search";
 import { GarmentArt } from "./FlatLay";
+import { CategoryIcon } from "./Icons";
 import { TypePills } from "./TypePills";
 import { Sheet } from "./Sheet";
 
@@ -28,6 +30,7 @@ export function PiecePicker({ pick, matches, error, garments, usedUp, onPick, on
 }) {
   const [category, setCategory] = useState<Category | null>(pick.swap?.category ?? pick.category ?? null);
   const [type, setType] = useState<string | null>(null);
+  const [search, setSearch] = useState("");
   const choose = (c: Category | null) => {
     setCategory(c);
     setType(null);
@@ -37,7 +40,9 @@ export function PiecePicker({ pick, matches, error, garments, usedUp, onPick, on
     return g ? [{ g, why: [...m.problems, usedUp(g)].filter((x): x is string => !!x) }] : [];
   });
   const inCategory = all.filter((x) => !category || x.g.category === category);
-  const shown = inCategory.filter((x) => !type || x.g.type === type);
+  const matching = matcher(search);
+  const found = all.filter((x) => matching(x.g)); // in every category
+  const shown = found.filter((x) => (!category || x.g.category === category) && (!type || x.g.type === type));
   const good = shown.filter((x) => !x.why.length);
   const odd = shown.filter((x) => x.why.length);
 
@@ -54,19 +59,23 @@ export function PiecePicker({ pick, matches, error, garments, usedUp, onPick, on
   );
 
   return (
-    <Sheet title={pick.swap ? "Swap for" : "Add a piece"} onClose={onClose}>
+    <Sheet title={pick.swap ? "Swap for" : "Add a piece"} onClose={onClose} large>
       {pick.swap && <p className="small muted">Instead of {pick.swap.name}</p>}
+      <input className="field search" type="search" aria-label="Search your pieces" placeholder="Search, e.g. black wool or summer dress" value={search} onChange={(e) => setSearch(e.target.value)} />
       <div className="pill-row" role="group" aria-label="Category">
         <button className={`pill pill-sm ${category ? "" : "is-on"}`} aria-pressed={!category} onClick={() => choose(null)}>All</button>
         {CATEGORIES.filter((c) => all.some((x) => x.g.category === c.id)).map((c) => (
-          <button key={c.id} className={`pill pill-sm ${category === c.id ? "is-on" : ""}`} aria-pressed={category === c.id} onClick={() => choose(c.id)}>{c.many}</button>
+          <button key={c.id} className={`pill pill-sm ${category === c.id ? "is-on" : ""}`} aria-pressed={category === c.id} aria-label={c.many} data-tip={category === c.id ? undefined : c.many} onClick={() => choose(c.id)}><CategoryIcon category={c.id} />{category === c.id && c.many}</button>
         ))}
       </div>
       {category && <TypePills category={category} garments={inCategory.map((x) => x.g)} value={type} onChange={setType} />}
       {!matches ? (
         error ? <p className="notice" role="alert">{error}</p> : <p className="loading small">Finding what goes with it…</p>
       ) : !shown.length ? (
-        <p className="empty-box">Nothing else here in your wardrobe.</p>
+        <div className="empty-box">
+          {search.trim() ? `Nothing here matches “${search.trim()}”.` : "Nothing else here in your wardrobe."}
+          {search.trim() && found.length > 0 && <div><button className="text-btn" onClick={() => choose(null)}>Show {found.length} in all categories</button></div>}
+        </div>
       ) : (
         <>
           {good.length > 0 && <section className="stack-8"><h3 className="eyebrow">Best matches first</h3>{tiles(good)}</section>}

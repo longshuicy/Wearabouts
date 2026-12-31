@@ -1,4 +1,4 @@
-import type { Category, Garment } from "./types";
+import type { Category, Garment, Outfit } from "./types";
 import { capitalize } from "../lib/dates";
 
 /** in one look; as in backend/api/looks.py */
@@ -19,6 +19,13 @@ export const CATEGORIES: { id: Category; one: string; many: string }[] = [
 /** They finish a look; it is complete without them. As EXTRAS in pipeline/common.py. */
 const EXTRAS: Category[] = ["accessory", "jewelry", "bag", "umbrella"];
 export const isExtra = (g: Garment) => EXTRAS.includes(g.category);
+
+/** The looks with exactly these clothes and shoes, whatever accessories they have. As dedupe_key in pipeline/validate_outfits.py. */
+export function sameClothes(garments: string[], outfits: Outfit[], byId: Map<string, Garment>): Outfit[] {
+  const key = (ids: string[]) => ids.filter((id) => byId.has(id) && !isExtra(byId.get(id)!)).sort().join();
+  const wanted = key(garments);
+  return wanted ? outfits.filter((o) => key(o.garments) === wanted) : [];
+}
 
 /** "Long-sleeve tee"; "Other" for the rest of a category. */
 export const typeLabel = (type: string) => (type.startsWith("other ") ? "Other" : capitalize(type));

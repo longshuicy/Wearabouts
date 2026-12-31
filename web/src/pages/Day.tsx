@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link, Navigate, useParams } from "react-router-dom";
 import { DaySheet } from "../components/DaySheet";
 import { Swatches } from "../components/FlatLay";
-import { BackIcon, CheckIcon } from "../components/Icons";
+import { BackIcon, LockIcon } from "../components/Icons";
 import { LookView } from "../components/LookView";
 import { WeatherLine } from "../components/WeatherLine";
 import { useWardrobe } from "../data/WardrobeProvider";
@@ -119,11 +119,11 @@ export default function Day() {
           {!day.past && <div className="primary-dock">
             {locked ? (
               <button className="btn btn-outline btn-lg" onClick={() => dispatch({ type: "unlock", date })}>
-                <CheckIcon /> Locked · Unlock
+                <LockIcon /> Unlock
               </button>
             ) : (
               <button className="btn btn-primary btn-lg" onClick={() => dispatch({ type: "lock", date, outfit: outfit.id })}>
-                Keep this look
+                <LockIcon open /> Keep this look
               </button>
             )}
           </div>}

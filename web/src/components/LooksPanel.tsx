@@ -91,7 +91,7 @@ export function LooksPanel({ slim = false }: { slim?: boolean }) {
                 ? "New looks will be built by themselves once your photos are done."
               : todo
                 ? `Ready to build looks from ${pieces}. Your current looks stay unless they no longer work.`
-                : `Every piece has been used to build looks.${p.analysis_stale ? " Your wardrobe analysis is out of date." : ""}`}
+                : `Every piece has been used to build looks.${p.analysis_stale ? " The notes in your wardrobe analysis are from before your latest changes." : ""}`}
           </span>
         </div>
         <div className="chips">

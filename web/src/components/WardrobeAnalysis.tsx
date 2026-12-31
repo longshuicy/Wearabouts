@@ -2,6 +2,7 @@ import { useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useAiConfirm } from "./AiConfirm";
 import { GarmentArt } from "./FlatLay";
+import { LooksLink } from "./LooksLink";
 import { useBuild } from "../data/BuildProvider";
 import { isExtra } from "../data/categories";
 import { useWardrobe } from "../data/WardrobeProvider";
@@ -9,10 +10,12 @@ import type { Garment } from "../data/types";
 import { api } from "../lib/api";
 import { capitalize } from "../lib/dates";
 import { wardrobeProfile } from "../lib/profile";
+import { usage, type Gap } from "../lib/usage";
 import { occasionLabel } from "../planner/planner";
 
 // What the wardrobe says about you, in four parts that answer one question each (?part=...).
-// Counts are worked out here from your pieces as they are now; the notes are the AI's, from its last run.
+// Counts, and which pieces and gaps are listed, are worked out here from your pieces and looks as they are now;
+// the notes are the AI's, from its last run.
 
 const PARTS = {
   style: "Your style",
@@ -21,6 +24,7 @@ const PARTS = {
   next: "What’s missing",
 } as const;
 type Part = keyof typeof PARTS;
+const RARE_SHOWN = 8;
 
 const many = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
 
@@ -31,6 +35,7 @@ export function WardrobeAnalysis({ onOpen }: { onOpen: (id: string) => void }) {
   const [params, setParams] = useSearchParams();
   const [error, setError] = useState<string | null>(null);
   const [allGaps, setAllGaps] = useState(false);
+  const [allRare, setAllRare] = useState(false);
   if (!data) return null;
   const { garments, outfits, analysis: a, config, garmentById } = data;
   const wanted = params.get("part") ?? "";
@@ -48,11 +53,9 @@ export function WardrobeAnalysis({ onOpen }: { onOpen: (id: string) => void }) {
     }
   }
 
-  const uses = new Map<string, number>();
-  for (const o of outfits) for (const id of o.garments) uses.set(id, (uses.get(id) ?? 0) + 1);
+  const { uses, most, rare, gaps } = usage(data);
   const clothes = garments.filter((g) => g.category && !isExtra(g));
   const unused = clothes.filter((g) => !uses.get(g.id));
-  const name = (id: string) => garmentById.get(id)?.name ?? "A piece you removed";
   const valueLabel = (facet: string, v: string) => (facet === "occasion" && config ? occasionLabel(config, v) : capitalize(v.replace(/-/g, " ")));
   const own = (ids: string[]) => ids.map((id) => garmentById.get(id)).filter((g): g is Garment => !!g);
   const row = (ids: string[]) => <Pieces items={own(ids)} onOpen={onOpen} />;
@@ -62,7 +65,7 @@ export function WardrobeAnalysis({ onOpen }: { onOpen: (id: string) => void }) {
       <div className="row-between wrap">
         <p className="muted analysis-text">
           {!a ? "No wardrobe analysis yet."
-            : a.stale ? "Your wardrobe or looks have changed since this was written."
+            : a.stale ? `Counts and lists are up to date. The AI’s notes${a.computed_at ? ` are from ${new Date(a.computed_at).toLocaleDateString(undefined, { day: "numeric", month: "long" })},` : " are from"} before your latest changes.`
             : a.computed_at ? `Written ${new Date(a.computed_at).toLocaleDateString(undefined, { day: "numeric", month: "long" })}.` : ""}
         </p>
         <button className="pill pill-sm" onClick={() => void update()} disabled={!pending?.model || active || held} title={pending?.model ? undefined : "Choose a model for looks and analysis in Settings first"}>
@@ -73,7 +76,7 @@ export function WardrobeAnalysis({ onOpen }: { onOpen: (id: string) => void }) {
 
       <dl className="facts">
         <Fact value={garments.length} label={garments.length === 1 ? "piece" : "pieces"} />
-        <Fact value={outfits.length} label={outfits.length === 1 ? "look" : "looks"} />
+        <Fact value={outfits.length} label={outfits.length === 1 ? "look" : "looks"} to={outfits.length ? "/lookbook" : undefined} />
         <Fact value={`${clothes.length ? Math.round(((clothes.length - unused.length) / clothes.length) * 100) : 0}%`} label="of your clothes are in a look" />
         <Fact value={unused.length} label="not in any look yet" to={unused.length ? "/wardrobe?show=unused" : undefined} />
       </dl>
@@ -167,15 +170,14 @@ export function WardrobeAnalysis({ onOpen }: { onOpen: (id: string) => void }) {
 
         {part === "pieces" && (
           <>
-            <Section title="Most used" empty={!a?.heavy_lifters.length && "Nothing yet."}>
-              {a?.heavy_lifters.map((h) => (
-                <PieceNote key={h.garment} g={garmentById.get(h.garment)} name={name(h.garment)} side={many(uses.get(h.garment) ?? 0, "look")} onOpen={onOpen}>{h.note}</PieceNote>
-              ))}
+            <Section title="Most used" empty={!most.length && "Nothing yet."}>
+              {most.map((p) => <PieceNote key={p.g.id} g={p.g} looks={p.looks} onOpen={onOpen}>{p.note}</PieceNote>)}
             </Section>
-            <Section title="Ideas for rarely used pieces" empty={!a?.forgotten.length && "Every piece is used in several looks."}>
-              {a?.forgotten.map((f) => (
-                <PieceNote key={f.garment} g={garmentById.get(f.garment)} name={name(f.garment)} side={many(uses.get(f.garment) ?? 0, "look")} onOpen={onOpen}>{f.note}</PieceNote>
+            <Section title={`Rarely used (${rare.length})`} note="In one look at most." empty={!rare.length && (outfits.length ? "Every piece is used in several looks." : "No looks yet.")}>
+              {(allRare ? rare : rare.slice(0, RARE_SHOWN)).map((p) => (
+                <PieceNote key={p.g.id} g={p.g} looks={p.looks} onOpen={onOpen} action={<Link className="text-link" to={`/look/new?with=${p.g.id}`} aria-label={`Build a look with ${p.g.name}`}>Build a look</Link>}>{p.note}</PieceNote>
               ))}
+              {rare.length > RARE_SHOWN && <button className="text-btn" onClick={() => setAllRare((v) => !v)}>{allRare ? "Show fewer" : `Show all ${rare.length}`}</button>}
             </Section>
             <Section title={`Not in any look yet (${unused.length})`} wide empty={!unused.length && "Everything you own is in a look."}>
               <Pieces items={unused} onOpen={onOpen} />
@@ -195,14 +197,14 @@ export function WardrobeAnalysis({ onOpen }: { onOpen: (id: string) => void }) {
 
         {part === "next" && (
           <>
-            <Section title="Gaps" note="Days and weather you have few looks for." empty={!a?.missing_links.length && "No gaps found."}>
-              {(allGaps ? a?.missing_links : a?.missing_links.slice(0, 6))?.map((m) => (
+            <Section title="Gaps" note="Days and weather you have few looks for." empty={!gaps.length && (outfits.length ? "No gaps found." : "No looks yet.")}>
+              {(allGaps ? gaps : gaps.slice(0, 6)).map((m) => (
                 <div key={m.facet + m.value} className="note-row stack-2">
-                  <div className="row-between align-base"><strong>{valueLabel(m.facet, m.value)}</strong><span className="muted small nowrap">{many(m.outfits, "look")}</span></div>
-                  <p className="analysis-text">{m.note}</p>
+                  <div className="row-between align-base"><strong>{valueLabel(m.facet, m.value)}</strong><GapLooks gap={m} label={valueLabel(m.facet, m.value)} /></div>
+                  {m.note && <p className="analysis-text">{m.note}</p>}
                 </div>
               ))}
-              {(a?.missing_links.length ?? 0) > 6 && <button className="text-btn" onClick={() => setAllGaps((v) => !v)}>{allGaps ? "Show fewer" : `Show all ${a?.missing_links.length}`}</button>}
+              {gaps.length > 6 && <button className="text-btn" onClick={() => setAllGaps((v) => !v)}>{allGaps ? "Show fewer" : `Show all ${gaps.length}`}</button>}
             </Section>
             <Section title="Worth adding" note="Ranked by how many new looks each one adds." empty={!a?.worth_adding.length && "No suggestions. Nothing would add enough new looks."}>
               {[...(a?.worth_adding ?? [])].sort((x, y) => x.priority - y.priority).map((w) => (
@@ -253,16 +255,24 @@ function Pieces({ items, onOpen }: { items: Garment[]; onOpen: (id: string) => v
   );
 }
 
-function PieceNote({ g, name, side, onOpen, children }: { g?: Garment; name: string; side: string; onOpen: (id: string) => void; children: ReactNode }) {
+function PieceNote({ g, looks, onOpen, action, children }: { g: Garment; looks: number; onOpen: (id: string) => void; action?: ReactNode; children?: ReactNode }) {
   return (
     <div className="note-row row gap-12 align-start">
-      {g && <Pieces items={[g]} onOpen={onOpen} />}
+      <Pieces items={[g]} onOpen={onOpen} />
       <div className="stack-2 grow">
-        <div className="row-between align-base"><strong>{name}</strong><span className="muted small nowrap">{side}</span></div>
-        <p className="analysis-text">{children}</p>
+        <div className="row-between align-base"><strong>{g.name}</strong>{looks ? <LooksLink g={g} className="looks-link" /> : <span className="muted small nowrap">0 looks</span>}</div>
+        {children && <p className="analysis-text">{children}</p>}
+        {action && <div>{action}</div>}
       </div>
     </div>
   );
+}
+
+/** Opens the Lookbook with the looks a gap does have. It has no filter for activities. */
+function GapLooks({ gap: { facet, value, looks }, label }: { gap: Gap; label: string }) {
+  const text = many(looks, "look");
+  if (!looks || facet === "activity") return <span className="muted small nowrap">{text}</span>;
+  return <Link className="looks-link" to={`/lookbook?f=${encodeURIComponent(`${facet}:${value}`)}`} aria-label={`${label}: see ${text}`}>{text}</Link>;
 }
 
 function Outside({ href, children }: { href: string; children: ReactNode }) {
