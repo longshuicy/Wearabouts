@@ -15,7 +15,7 @@ AI providers           chosen per task in Settings
 | `backend/` | API routes (`api/`), tables, migrations, jobs, storage |
 | `pipeline/` | Code the jobs call; knows nothing about the database |
 | `prompts/` | Instructions for each AI step |
-| `config/` | Occasions, facets, wear limits, default routine and location |
+| `config/` | Occasions, facets, wear rules, default routine and location |
 | `web/src/` | The website |
 | `data/` | Your wardrobe (not in git) |
 
@@ -88,31 +88,35 @@ On the Wardrobe page, counts such as colors, styles and dressiness are worked ou
 Built in the browser (`planner.ts`) for this week and the next, Monday first, weekdays only unless the weekend is included. Days that have passed keep the look they had (remembered per browser).
 
 - Each day needs a look for its occasion and its "feels like" temperature between 8:00 and 20:00.
-- A piece appears at most `weekly_limit` times a week; see below.
+- It only uses clean clothes, and repeats a piece at most `weekly_limit` times a week; see below.
 - Locked and picked days are fixed; the rest are planned around them.
 - A skipped day gets no look and uses up no piece, and nothing goes in the hamper. A look locked or picked there comes back when the day is planned again; choosing a look or an occasion for it also plans it again.
 - Clicking a day opens one editor (`DaySheet.tsx`): skip it, or change its occasion for that date or for that weekday every week.
 - "Special date" is a calendar (`SpecialDates.tsx`) to mark any day to come. Marked days are highlighted on the Week page and listed in the routine editor. They keep their occasion when the routine changes, until they are removed. A look chosen for the day before it was special is set aside (`setAside`) and comes back then.
 - If nothing fits, the temperature or occasion is relaxed and the day says so. Otherwise it stays open, with the reason.
 
-### Wear limit
+### What a piece can be planned for
 
-The weekly plan doesn't look at what is in the hamper. Each piece belongs to a wear group (tops, jeans, shoes, ...) with a `weekly_limit` in `config/wear_rules.yaml`, and the planner counts how often the piece is planned from Monday to Sunday.
+Two rules, explained in [laundry.md](laundry.md). Each piece belongs to a wear group (tops, jeans, shoes, ...) in `config/wear_rules.yaml`.
 
-| | Follows the limit |
+- **Laundry:** it has wears left before its next wash (`wears_before_wash`).
+- **Variety:** it is planned at most `weekly_limit` times from Monday to Sunday.
+
+| | Follows both |
 |---|---|
 | Weekly plan, Swap, Shuffle, "Something else" | Always |
-| "Wear today", "Add to a day", changing a look by hand for a planned day | Asks first if a piece would go over; the week then shows a warning |
+| "Wear today", "Add to a day", changing a look by hand for a planned day | Asks first if a piece needs a wash or would repeat too often; the week then shows a warning |
 
-- Counting starts again each Monday, whatever day you do the laundry.
-- It counts planned looks, not what was really worn.
-- `wears_before_wash` and `laundry_weekdays` don't affect the plan. The analysis gives them to the model as a weekly check of whether there are enough clean clothes.
+`laundry_weekdays` doesn't affect the plan. The analysis gives it to the model, with both numbers, as a weekly check of whether there are enough clean clothes.
 
 ### Laundry
 
 The hamper (`Hamper.tsx`, `hamper()` in `web/src/lib/laundry.ts`) shows what needs washing now. The planned look counts as worn from the day after. A piece goes in once it has been worn `wears_before_wash` times since its last wash; before that it is listed as still good to wear.
 
 - What was worn comes from locked and picked days, then from the looks this browser noted (`wearabouts:worn`, 60 days). Days when the app wasn't opened in this browser can be missing.
+- Any piece of clothing can be put in by hand: drag a worn one to the basket, or "Add clothes" (`ToHamper.tsx`). After a confirmation that lists the days it changes, locks and picks of looks with it are dropped from that day on (`toHamper` in the store) and it counts as dirty until it is washed (`wash.added`). Today's look can be kept, for a piece that is being worn.
+- A piece can be dragged back out. One that was worn out gets one wear back; one that is washed after every wear goes back to the closet. Unlocked days stay unlocked, but Undo brings them back.
+- Dragging (`useDrag.ts`) works with the mouse, and with a finger after a short hold.
 - Washes, "Didn't wear it" and "Sort by colour" are saved with the plan (`wash`), so every device sees them.
 - Sorted by colour, a pile is ready at half a load, since each one fills slowly.
 

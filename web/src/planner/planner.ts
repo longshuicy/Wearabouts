@@ -1,6 +1,7 @@
 // Weekly planner. Runs in the browser over one week from Monday, weekdays only unless the weekend is switched on.
-// One wear rule: a garment appears at most `weekly_limit` times in the week (config wear_groups).
-// Looks the user chose are never moved, so those can go over it: see wearConflicts and warnings.
+// Two rules (docs/laundry.md). Laundry: a garment is only planned while it has wears left before its wash.
+// Variety: it appears at most `weekly_limit` times in the week (config wear_groups).
+// Looks the user chose are never moved, so those can break either: see wearConflicts and warnings.
 import type { AppConfig, Garment, Outfit } from "../data/types";
 import { addDays, capitalize, isWeekend, longWeekday, mondayOf, nextDays, weekdayOf, type Weekday } from "../lib/dates";
 import type { DayWeather } from "../weather/openMeteo";
@@ -45,6 +46,8 @@ export interface PlanInput {
   picks: Record<string, string>;
   /** days that need no outfit: they get none, and use up nothing */
   skipped: string[];
+  /** how often a piece can still be worn from today on before it needs a wash; planned days use these up */
+  wearsLeft: (garment: string, date: string) => number;
   /** the look each passed day had */
   shown: Record<string, string>;
   favourites: string[];
@@ -54,7 +57,7 @@ export interface PlanInput {
 
 type Events = Map<string, string[]>; // date → garment ids planned that day
 
-// ---------------------------------------------------------------- wear rule
+// ---------------------------------------------------------------- wear rules
 
 export function weeklyLimit(g: Garment, { wear_groups, default_group_by_category }: AppConfig): number {
   return (wear_groups[g.wear_group] ?? wear_groups[default_group_by_category[g.category]])?.weekly_limit ?? 7;
@@ -111,6 +114,18 @@ class WearRules {
 
   atLimit(g: Garment, events: Events): boolean {
     return this.uses(g.id, events) >= this.limit(g);
+  }
+
+  /** No wear left for this day, after the other days from today on. What was worn before today is already counted. */
+  needsWash(gid: string, date: string, events: Events): boolean {
+    const { today, before, wearsLeft } = this.input;
+    if (date < today) return false;
+    const left = wearsLeft(gid, date);
+    if (left === Infinity) return false;
+    let n = 1;
+    for (const [d, ids] of events) if (d >= today && d !== date && ids.includes(gid)) n++;
+    for (const d of before ?? []) if (d.date >= today && d.outfit?.garments.includes(gid)) n++;
+    return n > left;
   }
 }
 
@@ -188,7 +203,7 @@ function rankFor(date: string, occasion: string, input: PlanInput, events: Event
     .filter((o) => o.complete !== false) // a handmade look with something missing is only worn by choice
     .filter((o) => o.garments.every((gid) => {
       const g = input.garments.get(gid);
-      return !g || !rules.atLimit(g, events);
+      return !g || (!rules.atLimit(g, events) && !rules.needsWash(gid, date, events));
     }))
     .map((o) => ({ outfit: o, fit: fit(o, date, occasion, input, events) }))
     .filter((x): x is { outfit: Outfit; fit: Fit } => x.fit !== null)
@@ -224,6 +239,14 @@ function emptyReason(date: string, occasion: string, input: PlanInput, rules: We
     return `Nothing in the lookbook suits ${occasionLabel(input.config, occasion)} yet.`;
   const suitable = input.outfits.filter((o) => o.complete !== false && occasionFit(o, occasion, input.config) < 2 && tempFit(o, w)[0] < 2);
   if (suitable.length === 0) return `No look for ${occasionLabel(input.config, occasion)} suits this weather.`;
+
+  // Some would do if they were clean: name what to wash for the one that needs least.
+  const dirty = suitable
+    .map((o) => o.garments.map((id) => input.garments.get(id)).filter((g): g is Garment => !!g))
+    .filter((gs) => !gs.some((g) => rules.atLimit(g, events)))
+    .map((gs) => gs.filter((g) => rules.needsWash(g.id, date, events)))
+    .sort((a, b) => a.length - b.length)[0];
+  if (dirty?.length) return `Nothing clean fits. Wash first: ${dirty.map((g) => g.name.toLowerCase()).join(", ")}.`;
 
   // Everything suitable is blocked by weekly limits: name the piece that's used up.
   const counts = new Map<string, { g: Garment; n: number }>();
@@ -311,7 +334,7 @@ export function plan(input: PlanInput): Plan {
     };
   });
 
-  return { days, warnings: [...warnings(days.filter((d) => !d.past)), ...limitWarnings(days, input)] };
+  return { days, warnings: [...warnings(days.filter((d) => !d.past)), ...limitWarnings(days, input), ...washWarnings(days, input)] };
 }
 
 // ---------------------------------------------------------------- warnings
@@ -322,7 +345,24 @@ function limitWarnings(days: PlannedDay[], input: PlanInput): string[] {
   for (const d of days) if (d.outfit) worn.set(d.date, d.outfit.garments);
   return overLimit(worn, input.garments, input.config)
     .filter((c) => c.dates.some((d) => d >= input.today))
-    .map((c) => `${c.garment.name}: planned for ${listDays(c.dates)}, over its limit of ${c.limit === 1 ? "once" : c.limit === 2 ? "twice" : `${c.limit} times`} a week.`);
+    .map((c) => `${c.garment.name}: planned for ${listDays(c.dates)}, more than ${c.limit === 1 ? "once" : c.limit === 2 ? "twice" : `${c.limit} times`} a week.`);
+}
+
+/** Locked and picked looks stay when a piece runs out of wears: say what to wash, and by when. */
+function washWarnings(days: PlannedDay[], input: PlanInput): string[] {
+  const worn = new Map<string, number>();
+  const by = new Map<string, string>(); // piece → the first day it is dirty
+  for (const d of [...(input.before ?? []), ...days]) {
+    if (d.date < input.today) continue;
+    for (const id of new Set(d.outfit?.garments)) {
+      worn.set(id, (worn.get(id) ?? 0) + 1);
+      if (worn.get(id)! > input.wearsLeft(id, d.date) && !by.has(id)) by.set(id, d.date);
+    }
+  }
+  return [...by].flatMap(([id, date]) => {
+    const g = input.garments.get(id);
+    return g && days.some((d) => d.date === date) ? [`${g.name}: needs a wash before ${date === input.today ? "you wear it today" : longWeekday(date)}.`] : [];
+  });
 }
 
 export function listDays(dates: string[]) {

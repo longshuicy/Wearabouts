@@ -184,7 +184,7 @@ export function GarmentSheet({ garment, config, onClose }: { garment: Garment; c
     const cur = (value(k) as string[]) ?? [];
     set(k, cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]);
   };
-  // A bag isn't worn or washed like the top it was taken for, so the wear limit follows the category.
+  // A bag isn't worn or washed like the top it was taken for, so the wear group follows the category.
   const setCategory = (c: string) =>
     setDraft((d) => ({ ...d, category: c, wear_group: config?.default_group_by_category[c] ?? value("wear_group"), subcategory: g.subcategory }));
   const types = config?.types?.[String(value("category"))] ?? [];
@@ -406,7 +406,7 @@ export function GarmentSheet({ garment, config, onClose }: { garment: Garment; c
           </label>
         )}
         <label className="form-row">
-          <span className="small muted">Wear limit</span>
+          <span className="small muted">Repeat at most</span>
           <select value={String(value("wear_group") ?? "")} onChange={(e) => set("wear_group", e.target.value)}>
             {!value("wear_group") && <option value="">Choose…</option>}
             {Object.entries(config?.wear_groups ?? {}).map(([w, r]) => <option key={w} value={w}>{label(w)}: {times(r.weekly_limit)}</option>)}

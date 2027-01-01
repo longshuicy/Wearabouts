@@ -9,8 +9,9 @@ import { useWardrobe } from "../data/WardrobeProvider";
 import { capitalize, nextDays, parseKey, todayKey } from "../lib/dates";
 import { deg } from "../lib/units";
 import { listDays, occasionLabel, type WearConflict } from "../planner/planner";
+import type { Garment } from "../data/types";
 import { api } from "../lib/api";
-import { useWearConflicts } from "../planner/usePlan";
+import { useNeedsWash, useWearConflicts } from "../planner/usePlan";
 import { useStore } from "../store/store";
 
 // Outfit detail: composition, garments, note, substitutions, and what to do with it.
@@ -25,8 +26,9 @@ export default function OutfitDetail() {
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const conflictsOn = useWearConflicts();
-  // Waiting for a yes, because a piece would go over its weekly limit.
-  const [asking, setAsking] = useState<{ conflicts: WearConflict[]; date: string; go: () => void } | null>(null);
+  const needsWash = useNeedsWash();
+  // Waiting for a yes, because a piece needs a wash or would go over its weekly limit.
+  const [asking, setAsking] = useState<{ conflicts: WearConflict[]; dirty: Garment[]; date: string; go: () => void } | null>(null);
 
   if (!data?.config) return <p className="page loading">Finding that look…</p>;
   const o = id ? data.outfitById.get(id) : undefined;
@@ -52,7 +54,8 @@ export default function OutfitDetail() {
 
   const checked = (date: string, go: () => void) => {
     const conflicts = conflictsOn(date, o);
-    if (conflicts.length) setAsking({ conflicts, date, go });
+    const dirty = needsWash(date, o);
+    if (conflicts.length || dirty.length) setAsking({ conflicts, dirty, date, go });
     else go();
   };
   const wearToday = () =>
@@ -132,16 +135,17 @@ export default function OutfitDetail() {
       )}
       {asking && (
         <ConfirmDialog
-          title="Over the wear limit"
+          title={asking.dirty.length ? "Not clean for that day" : "More often than usual"}
           action="Add it anyway"
           onAnswer={(ok) => {
             setAsking(null);
             if (ok) asking.go();
           }}
         >
+          {asking.dirty.map((g) => <p key={g.id} className="small"><strong>{g.name}</strong> needs a wash first.</p>)}
           {asking.conflicts.map((c) => (
             <p key={c.garment.id} className="small">
-              <strong>{c.garment.name}</strong> is already on {listDays(c.dates.filter((d) => d !== asking.date))} that week. Its limit is {times(c.limit)}.
+              <strong>{c.garment.name}</strong> is already on {listDays(c.dates.filter((d) => d !== asking.date))} that week. You repeat it at most {times(c.limit)}.
             </p>
           ))}
         </ConfirmDialog>

@@ -14,7 +14,7 @@ import { api, type LookCheck } from "../lib/api";
 import { capitalize, longWeekday, todayKey, weekdayOf } from "../lib/dates";
 import { deg } from "../lib/units";
 import { listDays } from "../planner/planner";
-import { replaceShown, useWearConflicts } from "../planner/usePlan";
+import { replaceShown, useNeedsWash, useWearConflicts } from "../planner/usePlan";
 import { useStore } from "../store/store";
 
 const NAME_LENGTH = 80;
@@ -67,6 +67,7 @@ function Editor({ data, config, base }: { data: Wardrobe; config: AppConfig; bas
   const { reload } = useWardrobe();
   const { state, dispatch, routine } = useStore();
   const conflictsOn = useWearConflicts();
+  const needsWash = useNeedsWash();
   const asked = params.get("day");
   const day = asked && /^\d{4}-\d\d-\d\d$/.test(asked) && asked >= todayKey() ? asked : null;
   const mine = !!base?.handmade;
@@ -105,8 +106,10 @@ function Editor({ data, config, base }: { data: Wardrobe; config: AppConfig; bas
   ])].sort();
   const candidate = { ...(base ?? { name, facets: {}, temp_c: [0, 0], palette: [], scores: { comfort: 0, style: 0, versatility: 0 }, note }), id: mine || replace ? base!.id : "new", garments: present } as Outfit;
   const over = [...new Map(days.flatMap((d) => conflictsOn(d, candidate).map((c) => [c.garment.id, c] as const))).values()];
+  const dirty = [...new Map(days.flatMap((d) => needsWash(d, candidate).map((g) => [g.id, g] as const))).values()];
   const usedUp = (g: Garment) => {
     for (const d of days) {
+      if (needsWash(d, { ...candidate, garments: [g.id] }).length) return "needs a wash first";
       const c = conflictsOn(d, { ...candidate, garments: [g.id] })[0];
       if (c) return `already on ${listDays(c.dates.filter((x) => x !== d))} that week`;
     }
@@ -119,7 +122,7 @@ function Editor({ data, config, base }: { data: Wardrobe; config: AppConfig; bas
   // The look being changed or replaced is no duplicate of itself; one kept next to this version is.
   // Not while saving: the new look is then in the lookbook just before this page closes.
   const twins = changed && !saving ? sameClothes(present, data.outfits, data.garmentById).filter((o) => !((mine || replace) && o.id === base!.id)) : [];
-  const warned = problems.length > 0 || over.length > 0 || twins.length > 0;
+  const warned = problems.length > 0 || over.length > 0 || dirty.length > 0 || twins.length > 0;
 
   const pick = (g: Garment) => {
     const swap = picking?.swap?.id;
@@ -155,8 +158,9 @@ function Editor({ data, config, base }: { data: Wardrobe; config: AppConfig; bas
       {twins.map((o) => (
         <li key={o.id}>Same clothes as <a href={`#/outfit/${o.id}`} target="_blank" rel="noreferrer"><strong>{o.name}</strong></a></li>
       ))}
+      {dirty.map((g) => <li key={`wash-${g.id}`}><strong>{g.name}</strong> needs a wash first.</li>)}
       {over.map((c) => (
-        <li key={c.garment.id}><strong>{c.garment.name}</strong> would be worn {listDays(c.dates)}. Its limit is {times(c.limit)}.</li>
+        <li key={c.garment.id}><strong>{c.garment.name}</strong> would be worn {listDays(c.dates)}. You repeat it at most {times(c.limit)}.</li>
       ))}
     </ul>
   );

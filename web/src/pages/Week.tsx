@@ -4,6 +4,7 @@ import { BuildBanner } from "../components/BuildBanner";
 import { DaySheet } from "../components/DaySheet";
 import { FlatLay } from "../components/FlatLay";
 import { CloseIcon, LockIcon, ShuffleIcon, SwapIcon } from "../components/Icons";
+import { LaundryReminder } from "../components/LaundryReminder";
 import { LooksLink } from "../components/LooksLink";
 import { Notices } from "../components/Notice";
 import { Sheet } from "../components/Sheet";
@@ -46,7 +47,7 @@ export default function Week() {
     .filter(Boolean)
     .join(", ");
 
-  // Shuffle: new looks for every day that isn't locked or skipped. No piece repeats past its weekly limit.
+  // Shuffle: new looks for every day that isn't locked or skipped, from what is clean.
   const shuffle = () => dispatch({ type: "shuffle", week: monday, dates: ahead.filter((d) => d.status !== "locked").map((d) => d.date) });
 
   return (
@@ -69,6 +70,7 @@ export default function Week() {
       </header>
 
       <BuildBanner page="week" />
+      <LaundryReminder config={config} worn={plan.worn} />
       <Notices items={plan.warnings} />
 
       <section className="card routine mobile-only">
@@ -103,7 +105,7 @@ export default function Week() {
           <input type="checkbox" checked={state.weekend} onChange={(e) => dispatch({ type: "weekend", on: e.target.checked })} />
           Include weekend
         </label>
-        <button className="text-btn desktop-only" onClick={() => setSheet("limits")}>Wear limits</button>
+        <button className="text-btn desktop-only" onClick={() => setSheet("limits")}>How often to repeat</button>
       </div>
 
       <ol className="days">
@@ -113,7 +115,7 @@ export default function Week() {
       </ol>
 
       <button className="btn btn-outline btn-lg mobile-only" onClick={shuffle}><ShuffleIcon /> Shuffle looks</button>
-      <button className="text-btn mobile-only" onClick={() => setSheet("limits")}>Wear limits</button>
+      <button className="text-btn mobile-only" onClick={() => setSheet("limits")}>How often to repeat</button>
 
       {edited && <DaySheet day={edited} config={config} onClose={() => setEditing(null)} />}
       {sheet === "routine" && (

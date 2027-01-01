@@ -1,7 +1,8 @@
-# weekly_limit: the wear limit. Max times one piece is planned in a week, Monday to Sunday.
-#   The weekly plan follows it; only looks the user adds by hand can go over, after a warning.
-# wears_before_wash: wears until dirty (null = never needs washing). Used only by the wardrobe
-#   analysis, with laundry_weekdays in preferences.yaml, to estimate if there are enough clean clothes.
+# weekly_limit: variety. Max times one piece is planned in a week, Monday to Sunday.
+# wears_before_wash: laundry. Wears until dirty (null = never needs washing). A dirty piece isn't
+#   planned until it is washed. The user can change these in the app (Wardrobe, Laundry).
+# The weekly plan follows both; only looks the user adds by hand can go over, after a warning.
+# The wardrobe analysis uses both too. Why: docs/laundry.md.
 wear_groups:
   tops:        { weekly_limit: 1, wears_before_wash: 1 }
   jeans:       { weekly_limit: 2, wears_before_wash: 4 }

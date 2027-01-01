@@ -89,7 +89,7 @@ export function LaundryPaceTable({ outfits, garments, config }: { outfits: Outfi
           <p className="analysis-text"><strong>Lasts</strong> is about how many days in a row you could wear a clean look you already have, one look a day. New looks can make it longer.</p>
           <p className="analysis-text"><strong>Wash every</strong> is when a load of {load} pieces is full, but never later than {days(wait)}{keep > 0 && `, and with about ${KEEP[keep as keyof typeof KEEP]?.toLowerCase() ?? `${keep}%`} of that time left`}.</p>
           <p className="analysis-text">Washed after: {washed.map(([name, g]) => `${name} ${g.wears_before_wash} ${g.wears_before_wash === 1 ? "wear" : "wears"}`).join(", ")}. Shoes and accessories don’t count.</p>
-          <p className="analysis-text">The same wears per wash decide what goes in the hamper. None of this changes the weekly plan, which follows the wear limits on the Week page.</p>
+          <p className="analysis-text">The same wears per wash decide what goes in the hamper. The weekly plan leaves out what is in there until you wash it.</p>
           <p className="analysis-text">Underwear, socks, pajamas and towels aren’t in the app. If those run out sooner, they set the pace.</p>
         </div>
       </details>

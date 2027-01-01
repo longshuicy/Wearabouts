@@ -171,6 +171,10 @@ export interface WashLog {
   washed: Record<string, string>;
   /** date → planned pieces that weren't worn after all */
   unworn: Record<string, string[]>;
+  /** piece put in the hamper by hand → the first day it can't be worn; no look is planned with it until it is washed */
+  added?: Record<string, string>;
+  /** the day the user said they hadn't washed yet, so the reminder waits */
+  asked?: string;
   /** split the hamper into darks, lights and colours */
   sort?: boolean;
 }

@@ -111,12 +111,15 @@ export interface Hamper {
   again: { id: string; left: number; of: number }[];
   /** piece → the days it was worn since its last wash */
   wears: Map<string, string[]>;
+  /** dirty piece → the day it went in */
+  since: Map<string, string>;
 }
 
 /** What is waiting to be washed, from what was worn each day (oldest first). */
 export function hamper(days: [string, string[]][], garments: Map<string, Garment>, config: AppConfig, wash: WashLog): Hamper {
   const wears = new Map<string, string[]>();
   const dirty: string[] = [];
+  const since = new Map<string, string>();
   const limit = (id: string) => wearsPerWash(garments.get(id)!, config);
   for (const [date, ids] of days) {
     for (const id of new Set(ids)) {
@@ -124,11 +127,35 @@ export function hamper(days: [string, string[]][], garments: Map<string, Garment
       if (wash.washed[id] >= date || wash.unworn[date]?.includes(id)) continue;
       const worn = [...(wears.get(id) ?? []), date];
       wears.set(id, worn);
-      if (worn.length === limit(id)) dirty.push(id);
+      if (worn.length === limit(id)) {
+        dirty.push(id);
+        since.set(id, date);
+      }
     }
   }
-  const again = [...wears].filter(([id, w]) => w.length < limit(id)).map(([id, w]) => ({ id, left: limit(id) - w.length, of: limit(id) }));
-  return { dirty, again, wears };
+  const added = Object.keys(wash.added ?? {}).filter((id) => garments.has(id));
+  dirty.push(...added.filter((id) => !dirty.includes(id)));
+  for (const id of added) if (!since.has(id)) since.set(id, wash.added![id]);
+  const again = [...wears].filter(([id, w]) => w.length < limit(id) && !added.includes(id)).map(([id, w]) => ({ id, left: limit(id) - w.length, of: limit(id) }));
+  return { dirty, again, wears, since };
+}
+
+/** How many more times a piece can be worn before it needs a wash, as of today: the one thing that decides
+ * whether the plan can use it. 0 in the hamper; Infinity for what is never washed. */
+export function wearsLeft(days: [string, string[]][], garments: Map<string, Garment>, config: AppConfig, wash: WashLog) {
+  const { wears } = hamper(days, garments, config, wash);
+  return (id: string, date: string): number => {
+    const g = garments.get(id);
+    if (!g) return Infinity;
+    if ((wash.added?.[id] ?? "9999") <= date) return 0; // put in by hand
+    return Math.max(0, wearsPerWash(g, config) - (wears.get(id)?.length ?? 0));
+  };
+}
+
+/** Whether to ask if the laundry was done: something has been in the hamper for the longest wait. */
+export function laundryOverdue({ since }: Hamper, wash: WashLog, longest: number, today: string): boolean {
+  const waited = (from: string) => addDays(from, longest) <= today;
+  return [...since.values()].some(waited) && (!wash.asked || waited(wash.asked));
 }
 
 const recent = <T,>(rec: Record<string, T>, keep: (key: string, value: T) => boolean) =>
@@ -137,10 +164,15 @@ const recent = <T,>(rec: Record<string, T>, keep: (key: string, value: T) => boo
 /** These pieces were washed today: everything worn up to yesterday is clean again. */
 export function washPieces(wash: WashLog, ids: string[], today: string): WashLog {
   const oldest = addDays(today, -WORN_DAYS);
-  const covered = addDays(today, -1);
+  const yesterday = addDays(today, -1);
+  const added = { ...wash.added };
+  for (const id of ids) delete added[id];
+  // A piece put in the hamper after today's look was worn: that wear is washed out too.
+  const covered = (id: string) => (wash.added?.[id] && wash.added[id] > today ? today : yesterday);
   return {
     ...wash,
-    washed: { ...recent(wash.washed, (_, d) => d >= oldest), ...Object.fromEntries(ids.map((id) => [id, covered])) },
+    added,
+    washed: { ...recent(wash.washed, (_, d) => d >= oldest), ...Object.fromEntries(ids.map((id) => [id, covered(id)])) },
     unworn: recent(wash.unworn, (d) => d >= oldest),
   };
 }
@@ -148,6 +180,17 @@ export function washPieces(wash: WashLog, ids: string[], today: string): WashLog
 /** This piece wasn't worn on that day after all. */
 export const notWorn = (wash: WashLog, id: string, date: string): WashLog =>
   ({ ...wash, unworn: { ...wash.unworn, [date]: [...(wash.unworn[date] ?? []), id] } });
+
+/** Put these pieces in the hamper by hand. No look has them from that day until they are washed. */
+export const addToHamper = (wash: WashLog, ids: string[], from: string): WashLog =>
+  ({ ...wash, added: { ...wash.added, ...Object.fromEntries(ids.map((id) => [id, from])) } });
+
+/** Take a piece out of the hamper unwashed. One that is there for its wears loses the last of them, so it has one left. */
+export function takeOut(wash: WashLog, id: string, worn: string[], limit: number): WashLog {
+  const added = { ...wash.added };
+  delete added[id];
+  return worn.slice(limit - 1).reduce<WashLog>((w, date) => notWorn(w, id, date), { ...wash, added });
+}
 
 export type Pile = "darks" | "lights" | "colours";
 

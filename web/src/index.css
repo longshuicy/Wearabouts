@@ -319,6 +319,7 @@ button.garment-row { width: 100%; border-width: 1px 0 0; border-style: solid; bo
 .preview-empty { height: 100%; display: flex; align-items: center; justify-content: center; padding: 24px; text-align: center; color: #6f675c; }
 .plain-list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; }
 .notice.stack-4 { flex-direction: column; gap: 4px; }
+.notice.row-between { align-items: center; }
 .picker-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .picker-grid .garment-tile { justify-content: flex-start; }
 .picker-grid .garment-tile-art { height: 112px; width: 100%; }
@@ -570,7 +571,7 @@ button.edit-art:hover, button.edit-art:focus-visible { border-color: var(--dash)
 .basket-shadow { fill: var(--shadow); }
 .basket-lining { fill: var(--basket); }
 .basket-back { fill: var(--basket-back); }
-.basket-wire { fill: none; stroke: var(--wicker); stroke-linecap: round; stroke-linejoin: round; }
+.basket-wire { pointer-events: none; fill: none; stroke: var(--wicker); stroke-linecap: round; stroke-linejoin: round; }
 .hamper-drop { animation: hamper-drop 0.55s cubic-bezier(0.3, 0.9, 0.4, 1.1) backwards; }
 @keyframes hamper-drop { from { transform: translateY(-190px); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .hamper-drop { animation: none; } }
@@ -592,6 +593,20 @@ button.edit-art:hover, button.edit-art:focus-visible { border-color: var(--dash)
   .hamper { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); }
   .loads.is-sorted { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
+
+/* Dragging pieces in and out of the hamper */
+.can-drag { cursor: grab; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.can-drag a, .can-drag img { cursor: inherit; -webkit-touch-callout: none; -webkit-user-drag: none; }
+.is-dragged { opacity: 0.3; }
+.is-dragging, .is-dragging * { cursor: grabbing !important; }
+.drop-zone { border-radius: 8px; outline: 2px dashed transparent; outline-offset: 8px; }
+.drop-zone.is-open { outline-color: var(--border); }
+.drop-zone.is-open.is-over { outline-color: var(--accent); background: var(--surface); }
+.drag-ghost { position: fixed; top: -48px; left: -48px; width: 96px; height: 96px; z-index: 100; pointer-events: none; filter: drop-shadow(0 6px 10px var(--shadow)); }
+.drag-ghost > * { width: 100%; height: 100%; object-fit: contain; }
+button.garment-tile.is-chosen .garment-tile-art { border-color: var(--text); box-shadow: 0 0 0 1px var(--text); }
+.hamper-cta { margin-top: auto; }
+.hamper-cta .btn { width: 100%; }
 
 /* Changing the laundry rules next to the numbers they change */
 .laundry-layout { display: grid; gap: 20px; align-items: start; }

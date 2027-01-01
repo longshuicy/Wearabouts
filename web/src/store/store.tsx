@@ -41,6 +41,9 @@ export interface UserState {
 
 const EMPTY: UserState = { version: 2, locks: {}, picks: {}, skipped: [], setAside: {}, routine: null, special: {}, favourites: [], seed: 0, seeds: {}, units: null, weekend: false, laundry: {}, wash: { washed: {}, unworn: {} } };
 
+/** What putting a piece in the hamper can change, kept to undo it. */
+export type BeforeHamper = Pick<UserState, "wash" | "locks" | "picks" | "setAside">;
+
 type Action =
   | { type: "pick"; date: string; outfit: string }
   | { type: "lock"; date: string; outfit: string }
@@ -57,6 +60,8 @@ type Action =
   | { type: "weekend"; on: boolean }
   | { type: "laundry"; rules: LaundryRules | null }
   | { type: "wash"; wash: WashLog }
+  | { type: "toHamper"; wash: WashLog; from: string; outfits: string[]; keep?: { date: string; outfit: string } }
+  | { type: "restore"; before: BeforeHamper }
   | { type: "hydrate"; state: UserState };
 
 const without = <T,>(rec: Record<string, T>, key: string) => {
@@ -130,6 +135,16 @@ function reducer(s: UserState, a: Action): UserState {
       return { ...s, laundry: a.rules ? { ...s.laundry, ...a.rules } : {} };
     case "wash":
       return { ...s, wash: a.wash };
+    case "toHamper": { // looks with these pieces can't be worn: the days they were locked or picked for are planned again
+      const gone = (d: string, o: string) => d >= a.from && a.outfits.includes(o);
+      const rest = (rec: Record<string, string>) => Object.fromEntries(Object.entries(rec).filter(([d, o]) => !gone(d, o)));
+      const setAside = Object.fromEntries(Object.entries(s.setAside).filter(([d, x]) => !gone(d, x.outfit)));
+      const picks = rest(s.picks);
+      if (a.keep) picks[a.keep.date] = a.keep.outfit; // today's look, already worn: not planned again
+      return { ...s, wash: a.wash, locks: rest(s.locks), picks, setAside };
+    }
+    case "restore":
+      return { ...s, ...a.before };
     case "hydrate":
       return a.state;
   }

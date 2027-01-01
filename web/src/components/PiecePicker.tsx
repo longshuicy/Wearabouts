@@ -23,7 +23,7 @@ export function PiecePicker({ pick, matches, error, garments, usedUp, onPick, on
   matches: LookCheck["matches"] | null;
   error: string | null;
   garments: Map<string, Garment>;
-  /** why the piece would go over its wear limit, if it would */
+  /** why the piece can't be worn on the look's days: it needs a wash, or is on too often */
   usedUp: (g: Garment) => string | null;
   onPick: (g: Garment) => void;
   onClose: () => void;

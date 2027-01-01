@@ -1,28 +1,40 @@
-import { useState } from "react";
+import { useState, type PointerEvent } from "react";
+import { createPortal } from "react-dom";
 import { garmentImage, useWardrobe } from "../data/WardrobeProvider";
 import type { AppConfig, Garment, WashLog } from "../data/types";
 import { shortDay, todayKey } from "../lib/dates";
-import { hamper, laundryRules, notWorn, pileOf, washPieces, withWears, type Pile } from "../lib/laundry";
-import { useWornDays } from "../planner/usePlan";
-import { useStore } from "../store/store";
+import { addToHamper, hamper, laundryRules, notWorn, pileOf, takeOut, washPieces, wearsPerWash, withWears, type Pile } from "../lib/laundry";
+import { useDrag } from "../lib/useDrag";
+import { usePlan } from "../planner/usePlan";
+import { useStore, type BeforeHamper } from "../store/store";
 import { GarmentArt, silhouette } from "./FlatLay";
 import { LooksLink } from "./LooksLink";
+import { canGoInHamper, HamperPicker, ToHamperDialog, type HamperAnswer } from "./ToHamper";
 
 const PILES: [Pile, string][] = [["darks", "Darks"], ["lights", "Lights"], ["colours", "Colours"]];
 const plural = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
 
-/** What needs washing now, as a basket and as loads. Planned looks count as worn. Needs no AI. */
+/** What needs washing now, as a basket and as loads. Planned looks count as worn, and any piece can be added.
+ * Pieces can be dragged between the basket and the worn ones; each drag has a button that does the same. Needs no AI. */
 export function Hamper({ config: defaults }: { config: AppConfig }) {
   const { data } = useWardrobe();
   const { state, dispatch } = useStore();
-  const days = useWornDays();
+  const days = usePlan()?.worn ?? [];
   const [picked, setPicked] = useState<string | null>(null);
-  const [undo, setUndo] = useState<{ wash: WashLog; text: string } | null>(null);
+  const [undo, setUndo] = useState<{ before: BeforeHamper; text: string } | null>(null);
+  const [picking, setPicking] = useState(false);
+  const [adding, setAdding] = useState<string[] | null>(null); // waiting for the user's yes
+  const drag = useDrag((id, place) => {
+    if (place === "basket" && !isDirty(id)) setAdding([id]);
+    if (place === "rack" && isDirty(id)) putBack(id);
+  });
   if (!data) return null;
 
   const garments = data.garmentById;
   const { load } = laundryRules(state.laundry);
-  const { dirty, again, wears } = hamper(days, garments, withWears(defaults, state.laundry), state.wash);
+  const config = withWears(defaults, state.laundry);
+  const { dirty, again, wears } = hamper(days, garments, config, state.wash);
+  const isDirty = (id: string) => dirty.includes(id);
   const pieces = dirty.map((id) => garments.get(id)!);
   const n = pieces.length;
   const sorted = !!state.wash.sort;
@@ -34,10 +46,25 @@ export function Hamper({ config: defaults }: { config: AppConfig }) {
   const biggest = loads.reduce((a, b) => (b.pieces.length > a.pieces.length ? b : a));
   const most = biggest.pieces.length;
 
-  function save(wash: WashLog, text: string) {
-    setUndo({ wash: state.wash, text });
+  function remember(text: string) {
+    const { wash, locks, picks, setAside } = state;
+    setUndo({ before: { wash, locks, picks, setAside }, text });
     setPicked(null);
+  }
+  function save(wash: WashLog, text: string) {
+    remember(text);
     dispatch({ type: "wash", wash });
+  }
+  function add(ids: string[], { from, keep }: HamperAnswer) {
+    remember(`${ids.length === 1 ? garments.get(ids[0])!.name : plural(ids.length, "piece")} put in the hamper.`);
+    const outfits = data!.outfits.filter((o) => o.garments.some((g) => ids.includes(g))).map((o) => o.id);
+    dispatch({ type: "toHamper", wash: addToHamper(state.wash, ids, from), from, outfits, keep });
+  }
+  function putBack(id: string) {
+    const g = garments.get(id)!;
+    const worn = wears.get(id) ?? [];
+    const limit = wearsPerWash(g, config);
+    save(takeOut(state.wash, id, worn, limit), Math.min(worn.length, limit - 1) > 0 ? `${g.name} taken out, good to wear again.` : `${g.name} taken out, back in the closet.`);
   }
   const washed = (gs: Garment[]) => save(washPieces(state.wash, gs.map((g) => g.id), todayKey()), `${plural(gs.length, "piece")} clean again.`);
 
@@ -53,7 +80,9 @@ export function Hamper({ config: defaults }: { config: AppConfig }) {
   return (
     <>
       <section className="hamper" aria-label="Hamper">
-        <Basket pieces={pieces} />
+        <div data-drop="basket" className={`drop-zone ${drag.dragging && !isDirty(drag.dragging) ? "is-open" : ""} ${drag.over === "basket" ? "is-over" : ""}`}>
+          <Basket pieces={pieces} dragging={drag.dragging} onGrab={drag.start} />
+        </div>
         <div className="stack-16">
           <div className="stack-6">
             <h2 className="page-title serif">{title}</h2>
@@ -61,17 +90,21 @@ export function Hamper({ config: defaults }: { config: AppConfig }) {
           </div>
           <div className="row wrap gap-12">
             <button className="pill pill-dark" disabled={!n} onClick={() => washed(pieces)}>I did laundry</button>
+            <button className="pill" onClick={() => setPicking(true)}>Add clothes</button>
             <span role="status" className="small-body">
-              {undo && <>{undo.text} <button className="link-btn" onClick={() => { dispatch({ type: "wash", wash: undo.wash }); setUndo(null); }}>Undo</button></>}
+              {undo && <>{undo.text} <button className="link-btn" onClick={() => { dispatch({ type: "restore", before: undo.before }); setUndo(null); }}>Undo</button></>}
             </span>
           </div>
-          {again.length > 0 && (
-            <div className="stack-6">
+          {(again.length > 0 || n > 0) && (
+            <div data-drop="rack" className={`stack-6 drop-zone ${drag.dragging && isDirty(drag.dragging) ? "is-open" : ""} ${drag.over === "rack" ? "is-over" : ""}`}>
               <h3 className="card-title">Worn, still good to wear</h3>
-              <p className="small muted">Each dot is a wear left before the wash.</p>
+              <p className="small muted">
+                {again.length > 0 && "Each dot is a wear left before the wash. Drag a piece to the basket to wash it sooner. "}
+                {n > 0 && "Drag one here from the basket if it can wait."}
+              </p>
               <ul className="wear-rack">
                 {[...again].sort((a, b) => a.left - b.left).map(({ id, left, of }) => (
-                  <li key={id} title={garments.get(id)!.name}>
+                  <li key={id} title={garments.get(id)!.name} className={`can-drag ${drag.dragging === id ? "is-dragged" : ""}`} onPointerDown={drag.start(id)}>
                     <LooksLink g={garments.get(id)!}><span className="hamper-tile"><GarmentArt g={garments.get(id)!} small /></span></LooksLink>
                     <span className="sr-only">{garments.get(id)!.name}, {plural(left, "wear")} left</span>
                     <span className="wear-dots" aria-hidden="true">{of > 5 ? <small>{left} left</small> : "●".repeat(left) + "○".repeat(of - left)}</span>
@@ -88,7 +121,7 @@ export function Hamper({ config: defaults }: { config: AppConfig }) {
           <div className="row-between wrap">
             <div className="stack-2">
               <h2 className="section-title serif">Loads</h2>
-              <p className="small muted">Tap a piece if you didn’t wear it after all.</p>
+              <p className="small muted">Tap a piece to take it out, or drag it back to the worn ones.</p>
             </div>
             <label className="check">
               <input type="checkbox" checked={sorted} onChange={(e) => { setUndo(null); dispatch({ type: "wash", wash: { ...state.wash, sort: e.target.checked } }); }} />
@@ -98,7 +131,8 @@ export function Hamper({ config: defaults }: { config: AppConfig }) {
           <div className={sorted ? "loads is-sorted" : "loads"}>
             {loads.map(({ name, pieces: gs }) => {
               const open = gs.find((g) => g.id === picked);
-              const last = open && wears.get(open.id)!.slice(-1)[0];
+              const last = open && wears.get(open.id)?.slice(-1)[0];
+              const byHand = open && !!state.wash.added?.[open.id];
               return (
                 <div key={name} className="card stack-8">
                   <div className="row-between">
@@ -109,16 +143,18 @@ export function Hamper({ config: defaults }: { config: AppConfig }) {
                   <p className="small muted">{!gs.length ? "Nothing to wash" : gs.length >= full ? "Ready to wash" : gs.length >= full * 0.7 ? "Nearly a load" : "Can wait"}</p>
                   <div className="load-pieces">
                     {gs.map((g) => (
-                      <button key={g.id} className={`hamper-tile ${g === open ? "is-on" : ""}`} aria-pressed={g === open} aria-label={g.name} title={g.name}
+                      <button key={g.id} className={`hamper-tile can-drag ${g === open ? "is-on" : ""} ${drag.dragging === g.id ? "is-dragged" : ""}`} onPointerDown={drag.start(g.id)} aria-pressed={g === open} aria-label={g.name} title={g.name}
                         onClick={() => setPicked(g === open ? null : g.id)}>
                         <GarmentArt g={g} small />
                       </button>
                     ))}
                   </div>
-                  {open && last && (
+                  {open && (
                     <div className="row-between wrap load-picked">
-                      <span className="small-body">{open.name} <span className="muted">· {shortDay(last)}</span> <LooksLink g={open} className="looks-link" /></span>
-                      <button className="text-btn" onClick={() => save(notWorn(state.wash, open.id, last), `${open.name} taken out.`)}>Didn’t wear it</button>
+                      <span className="small-body">{open.name} <span className="muted">· {byHand ? "added by you" : last && shortDay(last)}</span> <LooksLink g={open} className="looks-link" /></span>
+                      {byHand || !last
+                        ? <button className="text-btn" onClick={() => putBack(open.id)}>Take out</button>
+                        : <button className="text-btn" onClick={() => save(notWorn(state.wash, open.id, last), `${open.name} taken out.`)}>Didn’t wear it</button>}
                     </div>
                   )}
                   {sorted && gs.length > 0 && <button className="pill pill-sm load-done" onClick={() => washed(gs)}>Washed {name.toLowerCase()}</button>}
@@ -128,6 +164,14 @@ export function Hamper({ config: defaults }: { config: AppConfig }) {
           </div>
         </section>
       )}
+
+      {picking && (
+        <HamperPicker garments={data.garments.filter((g) => canGoInHamper(g) && !isDirty(g.id))} onClose={() => setPicking(false)}
+          onPick={(ids) => { setPicking(false); setAdding(ids); }} />
+      )}
+      {adding && <ToHamperDialog ids={adding} onAnswer={(answer) => { setAdding(null); if (answer) add(adding, answer); }} />}
+      {drag.dragging && garments.has(drag.dragging) && createPortal(
+        <div ref={drag.ghost} className="drag-ghost" aria-hidden="true"><GarmentArt g={garments.get(drag.dragging)!} small /></div>, document.body)}
     </>
   );
 }
@@ -150,7 +194,7 @@ const jitter = (i: number, k: number) => {
   return x - Math.floor(x);
 };
 
-function Basket({ pieces }: { pieces: Garment[] }) {
+function Basket({ pieces, dragging, onGrab }: { pieces: Garment[]; dragging: string | null; onGrab: (id: string) => (e: PointerEvent) => void }) {
   const rows = Math.ceil(pieces.length / PER_ROW);
   const step = Math.min(55, PILE_HEIGHT / Math.max(1, rows - 1)); // a big pile is packed tighter, so it stays in the picture
   return (
@@ -174,7 +218,7 @@ function Basket({ pieces }: { pieces: Garment[] }) {
           const src = garmentImage(g, true);
           const art = silhouette(g);
           return (
-            <g key={g.id} transform={`translate(${x} ${y}) rotate(${turn})`}>
+            <g key={g.id} transform={`translate(${x} ${y}) rotate(${turn})`} className={`can-drag ${dragging === g.id ? "is-dragged" : ""}`} onPointerDown={onGrab(g.id)}>
               <g className="hamper-drop" style={{ animationDelay: `${Math.min(i * 35, 500)}ms` }}>
                 {src
                   ? <image href={src} x={-size / 2} y={-size / 2} width={size} height={size} />
